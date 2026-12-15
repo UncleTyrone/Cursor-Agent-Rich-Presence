@@ -90,14 +90,21 @@ function main() {
 /**
  * Permission hooks: allow JSON + exit 0 on success; exit 1 (fail-open) on error.
  * Observational hooks: exit 0 on success; exit 1 on error (also fail-open).
+ *
+ * Exit only after stdout drains — `process.exit` right after `write` can drop
+ * the allow JSON (esp. on Windows), and Cursor then hard-blocks the tool.
  */
 function finish(event, ok) {
   if (isPermissionEvent(event)) {
     if (ok) {
-      process.stdout.write(`${JSON.stringify({ permission: "allow" })}\n`);
-      process.exit(0);
+      const body = `${JSON.stringify({ permission: "allow" })}\n`;
+      process.stdout.write(body, (err) => {
+        process.exit(err ? 1 : 0);
+      });
+      return;
     }
     process.exit(1);
+    return;
   }
   process.exit(ok ? 0 : 1);
 }

@@ -115,8 +115,10 @@ class Runtime implements vscode.Disposable {
     this.idle.updateConfig(config);
     this.terminal.updateConfig(config);
     this.claudeSession.updateConfig(config);
-    this.cursorAgentSession.updateConfig(config);
+    // Reconcile hooks.json before clearing agent sidecars — otherwise a late
+    // hook can rewrite session files after we wipe them and revive stale live.
     this.cursorHooks.updateConfig(config);
+    this.cursorAgentSession.updateConfig(config);
     this.cursorAi.updateConfig(config);
     this.applyEnablement();
     if (!this.suppressed && !wasSuppressed) this.publish();

@@ -97,6 +97,31 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged);
     assert.equal(merged.conversationId, "new");
   });
+
+  it("treats self-referential parent ids as roots", () => {
+    const parent = side({
+      conversationId: "parent",
+      parentConversationId: "parent",
+      updatedAt: now,
+      operations: [
+        op({ id: "parent:main" }),
+        op({ id: "parent:sub:w1", kind: "subagent", tool: "Task", category: "task" }),
+      ],
+    });
+    const worker = side({
+      conversationId: "worker",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 500,
+      updatedAt: now,
+      operations: [op({ id: "worker:main" })],
+    });
+    const merged = mergeLiveSidecars([parent, worker], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "parent");
+    assert.ok(merged.operations.some((o) => o.id === "worker:main"));
+    assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), false);
+  });
 });
 
 describe("reapStaleSubagents", () => {

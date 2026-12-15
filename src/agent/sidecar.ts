@@ -87,25 +87,46 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
 
 /**
  * Worker tool hooks use a new conversation_id while subagentStart/Stop keep the
- * parent id. Merge only the most recently active parent family (root + children
- * linked via parentConversationId) so unrelated chats in the same folder stay
- * separate, and drop parent `kind:"subagent"` rows when child sidecars exist
- * (those workers already contribute their own `:main` tool rows).
+ * parent id. Merge the most recently active parent family:
+ * - explicit children via parentConversationId (ignoring Cursor's self-ref)
+ * - same-cwd orphan roots started after a Task/subagent parent (workers often
+ *   omit any parent link on preToolUse)
+ * Drop parent `kind:"subagent"` rows when real child sidecars exist.
  */
 export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number = Date.now()): AgentSidecar | null {
   if (sidecars.length === 0) return null;
   const byId = new Map(sidecars.map((s) => [s.conversationId, s]));
-  const roots = sidecars.filter(
-    (s) => !s.parentConversationId || !byId.has(s.parentConversationId),
-  );
+
+  const isRoot = (s: AgentSidecar): boolean => {
+    const p = s.parentConversationId;
+    // Cursor sets parent_conversation_id === conversation_id on the parent.
+    return !p || p === s.conversationId || !byId.has(p);
+  };
+
+  const linkedChildOf = (rootId: string, s: AgentSidecar): boolean =>
+    !!s.parentConversationId &&
+    s.parentConversationId === rootId &&
+    s.conversationId !== rootId;
+
+  const roots = sidecars.filter(isRoot);
+  if (roots.length === 0) return null;
 
   let best: AgentSidecar[] = [];
   let bestScore = -1;
   for (const root of roots) {
-    const family = [
-      root,
-      ...sidecars.filter((s) => s.parentConversationId === root.conversationId),
-    ];
+    const linked = sidecars.filter((s) => linkedChildOf(root.conversationId, s));
+    const expectsWorkers =
+      linked.length > 0 ||
+      root.operations.some((o) => o.kind === "subagent" || o.tool === "Task");
+    const orphans = expectsWorkers
+      ? roots.filter(
+          (s) =>
+            s.conversationId !== root.conversationId &&
+            sameCwd(s.cwd, root.cwd) &&
+            s.startedAt > root.startedAt,
+        )
+      : [];
+    const family = [root, ...linked, ...orphans];
     const score = Math.max(...family.map((s) => s.updatedAt));
     if (score >= bestScore) {
       bestScore = score;
@@ -114,7 +135,8 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   }
 
   const sorted = [...best].sort((a, b) => a.startedAt - b.startedAt);
-  const primary = sorted[0]!;
+  const primary = sorted[0];
+  if (!primary) return null;
   const childIds = new Set(
     best.filter((s) => s.conversationId !== primary.conversationId).map((s) => s.conversationId),
   );
@@ -125,7 +147,6 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
     for (const op of s.operations) {
-      // Parent subagent placeholders duplicate child conversation mains.
       if (s.conversationId === primary.conversationId && childIds.size > 0 && op.kind === "subagent") {
         continue;
       }
@@ -135,7 +156,10 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   return {
     version: AGENT_SIDECAR_VERSION,
     conversationId: primary.conversationId,
-    parentConversationId: primary.parentConversationId,
+    parentConversationId:
+      primary.parentConversationId === primary.conversationId
+        ? null
+        : primary.parentConversationId,
     pid: primary.pid,
     cwd: primary.cwd,
     model,
@@ -143,6 +167,12 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt,
     operations: reapStaleSubagents([...ops.values()], now),
   };
+}
+
+function sameCwd(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  return norm(a) === norm(b);
 }
 
 /** Background Tasks often never emit subagentStop — drop aged worker rows. */

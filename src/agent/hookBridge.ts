@@ -61,8 +61,13 @@ export function applyHookEvent(
     previous?.cwd ??
     null;
   const model = str(payload.model_id) ?? str(payload.model) ?? previous?.model ?? null;
+  const rawParent = str(payload.parent_conversation_id);
   const parentConversationId =
-    str(payload.parent_conversation_id) ?? previous?.parentConversationId ?? null;
+    rawParent && rawParent !== conversationId
+      ? rawParent
+      : previous?.parentConversationId && previous.parentConversationId !== conversationId
+        ? previous.parentConversationId
+        : null;
 
   const base: AgentSidecarLike = {
     version: 1,

@@ -144,8 +144,15 @@ function applyPayloadLocked(payload, conversationId, event) {
     previous?.cwd ??
     null;
   const model = str(payload.model_id) ?? str(payload.model) ?? previous?.model ?? null;
+  // Cursor often sets parent_conversation_id === conversation_id on the parent.
+  // Only persist a real cross-conversation parent link.
+  const rawParent = str(payload.parent_conversation_id);
   const parentConversationId =
-    str(payload.parent_conversation_id) ?? previous?.parentConversationId ?? null;
+    rawParent && rawParent !== conversationId
+      ? rawParent
+      : previous?.parentConversationId && previous.parentConversationId !== conversationId
+        ? previous.parentConversationId
+        : null;
 
   const base = {
     version: SIDECAR_VERSION,

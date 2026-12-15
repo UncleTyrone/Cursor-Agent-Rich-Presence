@@ -51,7 +51,13 @@ export function categoryForTool(tool: string | null | undefined, event?: string)
   if (t.startsWith("mcp:") || t.includes("mcp")) return "mcp";
   if (t === "shell" || t === "bash") return "shell";
   if (t === "read" || t === "tabread") return "read";
-  if (t === "write" || t === "edit" || t === "stredit" || t === "notebookedit" || t === "tabwrite") {
+  if (
+    t === "write" ||
+    t === "edit" ||
+    t === "streplace" ||
+    t === "notebookedit" ||
+    t === "tabwrite"
+  ) {
     return "write";
   }
   if (t === "grep" || t === "glob" || t === "websearch" || t === "webfetch") return "search";

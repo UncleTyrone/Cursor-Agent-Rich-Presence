@@ -188,6 +188,10 @@ function applyPayload(payload) {
     let ops = base.operations;
     if (op.kind === "main") {
       ops = ops.filter((o) => o.kind === "subagent");
+    } else {
+      // subagentStart follows Task preToolUse — drop the parent Task spawn row
+      // so party size is workers only, not Task + worker.
+      ops = ops.filter((o) => !(o.kind === "main" && o.tool === "Task"));
     }
     return write(conversationId, { ...base, operations: upsert(ops, op) });
   }
@@ -205,11 +209,16 @@ function applyPayload(payload) {
 
   if (event === "subagentStop") {
     const id = subagentOpId(conversationId, payload);
-    if (!id) return write(conversationId, base);
-    return write(conversationId, {
-      ...base,
-      operations: base.operations.filter((o) => o.id !== id),
-    });
+    if (id) {
+      return write(conversationId, {
+        ...base,
+        operations: base.operations.filter((o) => o.id !== id),
+      });
+    }
+    // Cursor's subagentStop schema often omits subagent_id — retire one worker
+    // by type/target match, else the newest subagent, never :main.
+    const next = removeOneSubagent(base.operations, payload);
+    return write(conversationId, { ...base, operations: next });
   }
 
   // postToolUse / after* — hold last tool; only bump updatedAt
@@ -349,6 +358,19 @@ function sanitizeSubagentId(value) {
 function subagentOpId(conversationId, payload) {
   const sub = sanitizeSubagentId(payload.subagent_id);
   return sub ? `${conversationId}:sub:${sub}` : null;
+}
+
+/** Prefer type/target match; else drop the newest subagent. Never touches :main. */
+function removeOneSubagent(operations, payload) {
+  const subs = operations.filter((o) => o.kind === "subagent");
+  if (subs.length === 0) return [...operations];
+  const input = coerceInput(payload.tool_input);
+  const hint =
+    str(payload.subagent_type) ?? str(payload.task) ?? str(input?.subagent_type);
+  const match = hint ? subs.filter((o) => o.target === hint || o.tool === hint) : [];
+  const pool = match.length > 0 ? match : subs;
+  const victim = pool.reduce((a, b) => (a.since >= b.since ? a : b));
+  return operations.filter((o) => o.id !== victim.id);
 }
 
 /** Main tools share one id; never key by generation_id (stacks finished tools). */

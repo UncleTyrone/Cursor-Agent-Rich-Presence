@@ -108,7 +108,7 @@ describe("cursor agent bridge", () => {
     assert.equal(raw.operations[0].phase, "running");
   });
 
-  it("subagentStop without id leaves main alone; sanitizes ids", () => {
+  it("subagentStop without id retires a worker but never :main; sanitizes ids", () => {
     assert.equal(sanitizeSubagentId("s1\n"), "s1");
     applyPayload({
       hook_event_name: "sessionStart",
@@ -134,15 +134,7 @@ describe("cursor agent bridge", () => {
       conversation_id: "conv5",
       cwd: "/w",
     });
-    let raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv5.json"), "utf8"));
-    assert.equal(raw.operations.length, 2);
-    applyPayload({
-      hook_event_name: "subagentStop",
-      conversation_id: "conv5",
-      subagent_id: "worker",
-      cwd: "/w",
-    });
-    raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv5.json"), "utf8"));
+    const raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv5.json"), "utf8"));
     assert.equal(raw.operations.length, 1);
     assert.equal(raw.operations[0].id, "conv5:main");
   });

@@ -28,6 +28,7 @@ interface HookPayload {
   readonly file_path?: string;
   readonly subagent_type?: string;
   readonly subagent_id?: string;
+  readonly task?: string;
   readonly parent_conversation_id?: string;
   readonly is_parallel_worker?: boolean;
 }
@@ -116,6 +117,10 @@ export function applyHookEvent(
     let ops = base.operations;
     if (op.kind === "main") {
       ops = ops.filter((o) => o.kind === "subagent");
+    } else {
+      // subagentStart follows Task preToolUse — drop the parent Task spawn row
+      // so party size counts workers only.
+      ops = ops.filter((o) => !(o.kind === "main" && o.tool === "Task"));
     }
     return { ...base, operations: upsertOp(ops, op) };
   }
@@ -142,11 +147,30 @@ export function applyHookEvent(
   if (event === "subagentStop") {
     // Never fall back to `:main` — missing subagent_id would wipe the parent op.
     const id = subagentOpId(conversationId, payload);
-    if (!id) return base;
-    return { ...base, operations: base.operations.filter((o) => o.id !== id) };
+    if (id) return { ...base, operations: base.operations.filter((o) => o.id !== id) };
+    // Cursor often omits subagent_id on stop — retire one worker safely.
+    return { ...base, operations: removeOneSubagent(base.operations, payload) };
   }
 
   return base;
+}
+
+/** Prefer type/target match; else drop the newest subagent. Never touches :main. */
+function removeOneSubagent(
+  operations: readonly AgentOperation[],
+  payload: HookPayload,
+): AgentOperation[] {
+  const subs = operations.filter((o) => o.kind === "subagent");
+  if (subs.length === 0) return [...operations];
+  const hint =
+    str(payload.subagent_type) ??
+    str(payload.task) ??
+    str(coerceInput(payload.tool_input)?.subagent_type);
+  const match = hint ? subs.filter((o) => o.target === hint || o.tool === hint) : [];
+  const victim = (match.length > 0 ? match : subs).reduce((a, b) =>
+    a.since >= b.since ? a : b,
+  );
+  return operations.filter((o) => o.id !== victim.id);
 }
 
 function operationFromStart(

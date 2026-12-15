@@ -99,6 +99,72 @@ describe("applyHookEvent", () => {
     assert.ok(state.operations.every((o) => o.kind === "subagent"));
   });
 
+  it("drops the parent Task row when a subagent starts", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Task",
+        tool_input: { subagent_type: "explore", prompt: "x" },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.tool, "Task");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "subagentStart",
+        subagent_id: "s1",
+        subagent_type: "explore",
+      },
+      3,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations.length, 1);
+    assert.equal(state.operations[0]!.kind, "subagent");
+    assert.equal(state.operations[0]!.id, "c1:sub:s1");
+  });
+
+  it("subagentStop without id retires one subagent by type", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "subagentStart",
+        subagent_id: "s1",
+        subagent_type: "explore",
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "subagentStart",
+        subagent_id: "s2",
+        subagent_type: "shell",
+      },
+      3,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      { ...base, hook_event_name: "subagentStop", subagent_type: "explore" },
+      4,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations.length, 1);
+    assert.equal(state.operations[0]!.id, "c1:sub:s2");
+  });
+
   it("normalizes bare beforeMCPExecution tools to MCP: prefix", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
@@ -241,7 +307,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.phase, "running");
   });
 
-  it("subagentStop without subagent_id does not remove the main op", () => {
+  it("subagentStop without subagent_id retires a worker but keeps :main", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -268,16 +334,7 @@ describe("applyHookEvent", () => {
     assert.ok(state && state !== "delete");
     assert.equal(state.operations.some((o) => o.id === "c1:sub:s1"), true);
 
-    const before = applyHookEvent(state, { ...base, hook_event_name: "subagentStop" }, 4);
-    assert.ok(before && before !== "delete");
-    assert.equal(before.operations.length, 2);
-    assert.ok(before.operations.some((o) => o.id === "c1:main"));
-
-    state = applyHookEvent(
-      before,
-      { ...base, hook_event_name: "subagentStop", subagent_id: "s1" },
-      5,
-    );
+    state = applyHookEvent(state, { ...base, hook_event_name: "subagentStop" }, 4);
     assert.ok(state && state !== "delete");
     assert.equal(state.operations.length, 1);
     assert.equal(state.operations[0]!.id, "c1:main");

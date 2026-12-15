@@ -16,7 +16,15 @@
  * extension reaps by updatedAt staleness.
  */
 
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { argv } from "node:process";
@@ -91,16 +99,19 @@ function main() {
  * Permission hooks: allow JSON + exit 0 on success; exit 1 (fail-open) on error.
  * Observational hooks: exit 0 on success; exit 1 on error (also fail-open).
  *
- * Exit only after stdout drains — `process.exit` right after `write` can drop
- * the allow JSON (esp. on Windows), and Cursor then hard-blocks the tool.
+ * Use writeSync(1, …) then exit — async stdout.write callbacks may never run
+ * when the hook host's pipe is broken/full (common on Windows), hanging until
+ * Cursor times out and hard-blocks the tool. writeSync flushes before exit.
  */
 function finish(event, ok) {
   if (isPermissionEvent(event)) {
     if (ok) {
-      const body = `${JSON.stringify({ permission: "allow" })}\n`;
-      process.stdout.write(body, (err) => {
-        process.exit(err ? 1 : 0);
-      });
+      try {
+        writeSync(1, `${JSON.stringify({ permission: "allow" })}\n`);
+        process.exit(0);
+      } catch {
+        process.exit(1);
+      }
       return;
     }
     process.exit(1);

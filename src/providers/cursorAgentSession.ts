@@ -19,9 +19,9 @@ import { log } from "../log.js";
  * Watches Cursor Agent sidecars written by the observe-only hooks bridge.
  * Mirrors ClaudeSessionProvider: read-only, workspace-scoped, pid-reaped.
  *
- * Sidecars are only authoritative while hooks are installed (`cursorAgentHooks`).
- * Disabling hooks must clear live state and leftover session files so Discord
- * does not keep showing stale Agent ops (and so the edit heuristic can resume).
+ * Sidecars stay authoritative while the setting is on *or* our hooks remain in
+ * hooks.json (failed uninstall). Only clear live/files once hooks are gone so
+ * a failed disable write cannot blank presence while heuristic stays suppressed.
  */
 
 const DEBOUNCE_MS = 250;
@@ -48,9 +48,10 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   }
 
   updateConfig(config: Config): void {
-    const wasActive = hooksLiveEnabled(this.config);
+    const installed = this.store.current.cursorHooksInstalled;
+    const wasActive = hooksLiveEnabled(this.config, installed);
     this.config = config;
-    const nowActive = hooksLiveEnabled(config);
+    const nowActive = hooksLiveEnabled(config, this.store.current.cursorHooksInstalled);
     if (wasActive && !nowActive) {
       this.stop();
       this.clearSidecarFiles();
@@ -61,8 +62,12 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     }
   }
 
+  private liveEnabled(): boolean {
+    return hooksLiveEnabled(this.config, this.store.current.cursorHooksInstalled);
+  }
+
   private start(): void {
-    if (!hooksLiveEnabled(this.config) || this.watcher) return;
+    if (!this.liveEnabled() || this.watcher) return;
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       this.watcher = fs.watch(this.dir, () => this.refresh());
@@ -87,7 +92,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   }
 
   private scan(): void {
-    if (!hooksLiveEnabled(this.config)) {
+    if (!this.liveEnabled()) {
       if (this.store.current.cursorAgentLive !== null) {
         this.store.patch({ cursorAgentLive: null });
         this.store.flush();

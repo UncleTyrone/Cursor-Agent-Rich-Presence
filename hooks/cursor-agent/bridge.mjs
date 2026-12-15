@@ -288,14 +288,25 @@ function categoryFor(tool, event) {
   return "other";
 }
 
+/** Binary (+ bare subcommand). Collapse credential-shaped lines to the binary. */
 function bashTarget(command) {
   if (!command) return null;
   const tokens = command.trim().split(/\s+/);
   while (tokens.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens.shift();
+  const cleaned = tokens.join(" ");
+  if (!cleaned) return null;
+
   const binary = tokens[0] ? basename(tokens[0]) : null;
   if (!binary || !/^[a-z0-9._-]+$/i.test(binary)) return null;
+
+  // Match util/sanitize safeCommandFragment: `npm token` / `gh secret` → binary only.
+  if (SECRETISH.test(cleaned)) return binary;
+
   const second = tokens[1];
-  return second && /^[a-z][a-z0-9-]*$/i.test(second) ? `${binary} ${second}` : binary;
+  if (second && /^[a-z][a-z0-9-]*$/i.test(second) && !SECRETISH.test(second)) {
+    return `${binary} ${second}`;
+  }
+  return binary;
 }
 
 function basename(value) {

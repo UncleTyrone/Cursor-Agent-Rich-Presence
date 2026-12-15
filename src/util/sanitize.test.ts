@@ -18,6 +18,11 @@ describe("safeCommandFragment", () => {
     assert.equal(safeCommandFragment("curl -H 'Authorization: Bearer sk-live-abc' https://x"), "curl");
   });
 
+  it("collapses secret-shaped subcommands to the binary", () => {
+    assert.equal(safeCommandFragment("npm token create"), "npm");
+    assert.equal(safeCommandFragment("gh secret set FOO"), "gh");
+  });
+
   it("returns null for empty", () => {
     assert.equal(safeCommandFragment(""), null);
     assert.equal(safeCommandFragment(null), null);

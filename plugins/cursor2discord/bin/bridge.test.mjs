@@ -99,6 +99,8 @@ describe("targetOf never leaks user content", () => {
     ["Bash", { command: "psql postgres://user:hunter2@db.internal/prod" }, "psql"],
     ["Bash", { command: "ssh deploy@10.0.0.4 'cat /etc/shadow'" }, "ssh"],
     ["Bash", { command: "echo $STRIPE_SECRET | base64" }, "echo"],
+    ["Bash", { command: "npm token create" }, "npm"],
+    ["Bash", { command: "gh secret set FOO" }, "gh"],
     ["Grep", { pattern: "AKIA[0-9A-Z]{16}", path: "/w/infra" }, "infra"],
     ["Grep", { pattern: "password" }, null],
     ["Task", { prompt: "the customer list is attached" }, null],

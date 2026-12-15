@@ -23,6 +23,8 @@ import { argv } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const SIDECAR_VERSION = 1;
+const SECRETISH =
+  /(api[_-]?key|token|secret|password|passwd|authorization|bearer|sk-[a-z0-9]|AKIA[0-9A-Z])/i;
 const HOME_DIR = join(homedir(), ".claude", "cursor2discord");
 const SESSIONS_DIR = join(HOME_DIR, "sessions");
 /**
@@ -236,14 +238,22 @@ function bashTarget(command) {
   // `FOO=bar cmd` — the assignment is not the binary, and its value is very
   // often the secret. Drop leading assignments the way util/cmdline.ts does.
   while (tokens.length > 0 && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens.shift();
+  const cleaned = tokens.join(" ");
+  if (!cleaned) return null;
 
   const binary = tokens[0] ? basename(tokens[0]) : null;
   // A binary name is a bare word. Anything else is a shape we don't understand,
   // and printing what we don't understand is how content escapes.
   if (!binary || !/^[a-z0-9._-]+$/i.test(binary)) return null;
 
+  // Credential-shaped lines (`npm token`, `gh secret`) collapse to the binary.
+  if (SECRETISH.test(cleaned)) return binary;
+
   const second = tokens[1];
-  return second && /^[a-z][a-z0-9-]*$/i.test(second) ? `${binary} ${second}` : binary;
+  if (second && /^[a-z][a-z0-9-]*$/i.test(second) && !SECRETISH.test(second)) {
+    return `${binary} ${second}`;
+  }
+  return binary;
 }
 
 // --- token tier copy -------------------------------------------------------

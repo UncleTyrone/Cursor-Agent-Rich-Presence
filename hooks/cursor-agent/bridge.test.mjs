@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, after } from "node:test";
-import { applyPayload, isPermissionEvent, sanitizeSubagentId } from "./bridge.mjs";
+import { applyPayload, isPermissionEvent, sanitizeSubagentId, targetOf } from "./bridge.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "c2d-agent-"));
 process.env.CURSOR2DISCORD_STATE_DIR = dir;
@@ -152,6 +152,24 @@ describe("cursor agent bridge", () => {
     assert.equal(isPermissionEvent("beforeShellExecution"), true);
     assert.equal(isPermissionEvent("postToolUse"), false);
     assert.equal(isPermissionEvent("stop"), false);
+  });
+
+  it("collapses secret-shaped shell targets to the binary", () => {
+    assert.equal(
+      targetOf(
+        { hook_event_name: "beforeShellExecution", command: "npm token create" },
+        "Shell",
+      ),
+      "npm",
+    );
+    assert.equal(
+      targetOf({ hook_event_name: "beforeShellExecution", command: "gh secret set FOO" }, "Shell"),
+      "gh",
+    );
+    assert.equal(
+      targetOf({ hook_event_name: "beforeShellExecution", command: "npm run build" }, "Shell"),
+      "npm run",
+    );
   });
 
   it("removes the sidecar on sessionEnd", () => {

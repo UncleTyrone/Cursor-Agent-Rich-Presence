@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { Config } from "../config.js";
 import type { Store } from "../state.js";
+import { readHooksFile } from "../agent/hooksFile.js";
 import { hasOurHooks, reconcileHooksJson, type HooksJson } from "../agent/hooksReconciler.js";
 import { log } from "../log.js";
 
@@ -47,7 +48,8 @@ export class CursorHooksInstaller implements vscode.Disposable {
     try {
       this.ensureBridgeCopy();
       const hooksPath = hooksJsonPath();
-      const existing = readHooks(hooksPath);
+      // Corrupt/unreadable hooks.json must throw — never treat as empty and wipe.
+      const existing = readHooksFile(hooksPath);
       const next = reconcileHooksJson(
         existing,
         installedBridgePath(),
@@ -90,14 +92,6 @@ export class CursorHooksInstaller implements vscode.Disposable {
   dispose(): void {
     // Leave hooks in place on deactivate so presence keeps working across reloads.
     // Disabling `cursorAgentHooks` removes them via updateConfig/apply.
-  }
-}
-
-function readHooks(file: string): HooksJson | null {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8")) as HooksJson;
-  } catch {
-    return null;
   }
 }
 

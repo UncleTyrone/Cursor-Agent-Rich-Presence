@@ -1,5 +1,9 @@
 import * as vscode from "vscode";
 import { DEFAULT_APPLICATION_ID } from "./constants.js";
+import { defaultActivityShow, type ActivityShowConfig } from "./configDefaults.js";
+
+export type { ActivityShowConfig } from "./configDefaults.js";
+export { defaultActivityShow } from "./configDefaults.js";
 
 export type ActivityKind = "claudeCode" | "cursorAi" | "editing" | "idle";
 export type PrivacyMode = "full" | "hideFileNames" | "hideWorkspace" | "minimal";
@@ -29,12 +33,15 @@ export interface Config {
     readonly showTokens: boolean;
   };
   readonly detectCursorAi: boolean;
+  /** Auto-install observe-only hooks into ~/.cursor/hooks.json. */
+  readonly cursorAgentHooks: boolean;
   readonly priority: readonly ActivityKind[];
   readonly privacy: {
     readonly mode: PrivacyMode;
     readonly ignoredWorkspaces: readonly string[];
     readonly ignoredFiles: readonly string[];
   };
+  readonly activity: ActivityShowConfig;
   readonly templates: Readonly<Record<ActivityKind, TemplatePair>>;
   readonly buttons: readonly ButtonConfig[];
   readonly statusBar: { readonly enabled: boolean };
@@ -62,6 +69,7 @@ export function readConfig(): Config {
       showTokens: c.get<boolean>("claudeCode.showTokens", true),
     },
     detectCursorAi: c.get<boolean>("detectCursorAi", true),
+    cursorAgentHooks: c.get<boolean>("cursorAgentHooks", true),
     priority: c.get<ActivityKind[]>("priority", ["claudeCode", "cursorAi", "editing", "idle"]),
     privacy: {
       mode: c.get<PrivacyMode>("privacy.mode", "full"),
@@ -72,6 +80,22 @@ export function readConfig(): Config {
         "**/*.pem",
         "**/*.key",
       ]),
+    },
+    activity: {
+      shell: c.get<boolean>("activity.shell", true),
+      read: c.get<boolean>("activity.read", true),
+      write: c.get<boolean>("activity.write", true),
+      search: c.get<boolean>("activity.search", true),
+      mcp: c.get<boolean>("activity.mcp", true),
+      task: c.get<boolean>("activity.task", true),
+      tab: c.get<boolean>("activity.tab", true),
+      thinking: c.get<boolean>("activity.thinking", true),
+      other: c.get<boolean>("activity.other", true),
+      model: c.get<boolean>("activity.model", true),
+      tokens: c.get<boolean>("activity.tokens", true),
+      workspace: c.get<boolean>("activity.workspace", true),
+      file: c.get<boolean>("activity.file", true),
+      git: c.get<boolean>("activity.git", true),
     },
     templates: {
       editing: {
@@ -90,8 +114,14 @@ export function readConfig(): Config {
         ),
       },
       cursorAi: {
-        details: c.get<string>("templates.cursorAi.details", "Vibing with Cursor AI"),
-        state: c.get<string>("templates.cursorAi.state", "{workspace} — {branch}"),
+        details: c.get<string>(
+          "templates.cursorAi.details",
+          "Cursor Agent — {agentActivity}",
+        ),
+        state: c.get<string>(
+          "templates.cursorAi.state",
+          "{agentOpsSummary} · {workspace} — {branch}",
+        ),
       },
     },
     buttons: (c.get<ButtonConfig[]>("buttons", []) ?? []).slice(0, 2),

@@ -1,9 +1,9 @@
 /**
- * Discord application owned by this project, named "Cursor".
+ * Discord application ID shown after "Playing".
  *
- * The name and icon registered against this ID are what Discord renders after
- * "Playing" — this is the only reason a fresh install reads "Playing Cursor"
- * instead of vscord's "Playing Code". Users may override it with the
- * `cursor2discord.applicationId` setting; blank falls back to this.
+ * Fork note (Cursor Ultimate Rich Presence): replace this with your own
+ * Discord Developer Application ID before publishing. Until then this keeps
+ * the upstream cursor2discord ID so local builds still show a card. Override
+ * anytime with `cursor2discord.applicationId`.
  */
 export const DEFAULT_APPLICATION_ID = "1533739557680320552";

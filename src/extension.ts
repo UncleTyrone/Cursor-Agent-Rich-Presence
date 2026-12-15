@@ -5,7 +5,9 @@ import { Leadership } from "./leader.js";
 import { initLog, log } from "./log.js";
 import { build } from "./presence/build.js";
 import { ClaudeSessionProvider } from "./providers/claudeSession.js";
+import { CursorAgentSessionProvider } from "./providers/cursorAgentSession.js";
 import { CursorAiProvider } from "./providers/cursorAi.js";
+import { CursorHooksInstaller } from "./providers/cursorHooksInstaller.js";
 import { EditorProvider } from "./providers/editor.js";
 import { GitProvider } from "./providers/git.js";
 import { IdleProvider } from "./providers/idle.js";
@@ -61,6 +63,8 @@ class Runtime implements vscode.Disposable {
   private idle!: IdleProvider;
   private terminal!: TerminalProvider;
   private claudeSession!: ClaudeSessionProvider;
+  private cursorAgentSession!: CursorAgentSessionProvider;
+  private cursorHooks!: CursorHooksInstaller;
   private cursorAi!: CursorAiProvider;
   private suppressed = false;
   private lastBlocked: string | undefined = "";
@@ -74,6 +78,8 @@ class Runtime implements vscode.Disposable {
     this.idle = new IdleProvider(this.store, this.config, () => this.publish());
     this.terminal = new TerminalProvider(this.store, this.config);
     this.claudeSession = new ClaudeSessionProvider(this.store, this.config);
+    this.cursorAgentSession = new CursorAgentSessionProvider(this.store, this.config);
+    this.cursorHooks = new CursorHooksInstaller(context, this.store, this.config);
 
     const git = new GitProvider(this.store);
     this.cursorAi = new CursorAiProvider(this.store, this.config, git.onDidChangeHead);
@@ -83,6 +89,8 @@ class Runtime implements vscode.Disposable {
       this.idle,
       this.terminal,
       this.claudeSession,
+      this.cursorAgentSession,
+      this.cursorHooks,
       this.cursorAi,
       new WorkspaceProvider(this.store),
       git,
@@ -107,6 +115,8 @@ class Runtime implements vscode.Disposable {
     this.idle.updateConfig(config);
     this.terminal.updateConfig(config);
     this.claudeSession.updateConfig(config);
+    this.cursorAgentSession.updateConfig(config);
+    this.cursorHooks.updateConfig(config);
     this.cursorAi.updateConfig(config);
     this.applyEnablement();
     if (!this.suppressed && !wasSuppressed) this.publish();

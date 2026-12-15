@@ -1,0 +1,120 @@
+import * as vscode from "vscode";
+import * as fs from "node:fs";
+import type { Config } from "../config.js";
+import type { Store } from "../state.js";
+import {
+  agentSessionsDir,
+  isAgentSidecarLive,
+  readAgentSidecars,
+  sidecarToLive,
+} from "../agent/sidecar.js";
+import { belongsTo } from "../util/paths.js";
+import { debounce } from "../util/throttle.js";
+import { log } from "../log.js";
+
+/**
+ * Watches Cursor Agent sidecars written by the observe-only hooks bridge.
+ * Mirrors ClaudeSessionProvider: read-only, workspace-scoped, pid-reaped.
+ */
+
+const DEBOUNCE_MS = 250;
+const SWEEP_MS = 10_000;
+
+export class CursorAgentSessionProvider implements vscode.Disposable {
+  private readonly dir: string;
+  private readonly disposables: vscode.Disposable[] = [];
+  private watcher: fs.FSWatcher | undefined;
+  private sweepTimer: NodeJS.Timeout | undefined;
+  private readonly refresh = debounce<void>(() => this.scan(), DEBOUNCE_MS);
+
+  constructor(
+    private readonly store: Store,
+    private config: Config,
+    dirOverride?: string,
+  ) {
+    this.dir = dirOverride ?? agentSessionsDir();
+    this.disposables.push(
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this.scan()),
+      vscode.window.onDidChangeActiveTextEditor(() => this.scan()),
+    );
+    this.start();
+  }
+
+  updateConfig(config: Config): void {
+    const was = this.config.detectCursorAi;
+    this.config = config;
+    if (was && !config.detectCursorAi) {
+      this.stop();
+      this.store.patch({ cursorAgentLive: null });
+    } else if (!was && config.detectCursorAi) {
+      this.start();
+    }
+  }
+
+  private start(): void {
+    if (!this.config.detectCursorAi || this.watcher) return;
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      this.watcher = fs.watch(this.dir, () => this.refresh());
+      this.watcher.on("error", (error) => {
+        log.debug(`agent sidecar watch failed: ${String(error)}`);
+        this.stop();
+      });
+    } catch (error) {
+      log.debug(`could not watch ${this.dir}: ${String(error)}`);
+      return;
+    }
+    this.sweepTimer = setInterval(() => this.scan(), SWEEP_MS);
+    this.scan();
+  }
+
+  private stop(): void {
+    this.refresh.cancel();
+    this.watcher?.close();
+    this.watcher = undefined;
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    this.sweepTimer = undefined;
+  }
+
+  private scan(): void {
+    if (!this.config.detectCursorAi) return;
+
+    const folder = this.workspacePath();
+    const now = Date.now();
+    let best = undefined as ReturnType<typeof readAgentSidecars>[number] | undefined;
+
+    for (const sidecar of readAgentSidecars(this.dir)) {
+      if (!isAgentSidecarLive(sidecar, now)) continue;
+      if (folder && sidecar.cwd && !belongsTo(sidecar.cwd, folder)) continue;
+      if (!best || sidecar.updatedAt > best.updatedAt) best = sidecar;
+    }
+
+    this.store.patch({ cursorAgentLive: best ? sidecarToLive(best) : null });
+    this.store.flush();
+  }
+
+  private workspacePath(): string | undefined {
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    if (uri) {
+      const owner = vscode.workspace.getWorkspaceFolder(uri);
+      if (owner) return owner.uri.fsPath;
+    }
+    return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  }
+
+  dispose(): void {
+    this.stop();
+    for (const disposable of this.disposables) disposable.dispose();
+  }
+}
+
+/** Test helper: parse a single sidecar file without vscode. */
+export function readLiveFromDir(dir: string, now: number = Date.now(), folder?: string) {
+  let best = undefined as ReturnType<typeof readAgentSidecars>[number] | undefined;
+  for (const sidecar of readAgentSidecars(dir)) {
+    if (!isAgentSidecarLive(sidecar, now)) continue;
+    if (folder && sidecar.cwd && !belongsTo(sidecar.cwd, folder)) continue;
+    if (!best || sidecar.updatedAt > best.updatedAt) best = sidecar;
+  }
+  return best ? sidecarToLive(best) : null;
+}

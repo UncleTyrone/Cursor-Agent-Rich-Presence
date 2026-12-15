@@ -1,9 +1,9 @@
 {
   "name": "cursor2discord",
-  "displayName": "Cursor2Discord",
-  "description": "Discord Rich Presence for Cursor — shows what you're editing, what Cursor AI is doing, and when Claude Code is running.",
-  "version": "0.1.5",
-  "publisher": "emd5953",
+  "displayName": "Cursor Ultimate Rich Presence",
+  "description": "Discord Rich Presence for Cursor — editing, Cursor Agent (hooks), and Claude Code live activity with parallel-op rotation.",
+  "version": "0.2.0",
+  "publisher": "UncleTyrone",
   "license": "MIT",
   "engines": {
     "vscode": "^1.93.0"
@@ -25,7 +25,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/emd5953/cursor2discord.git"
+    "url": "https://github.com/UncleTyrone/cursor2discord.git"
   },
   "//extensionKind": "The Discord IPC socket lives on the local machine, so this must run on the UI host — omitting this breaks Remote-SSH and devcontainers entirely.",
   "extensionKind": [
@@ -127,7 +127,82 @@
         "cursor2discord.detectCursorAi": {
           "type": "boolean",
           "default": true,
-          "description": "Surface Cursor AI activity (Composer / Chat / inline edits) in the presence."
+          "description": "Surface Cursor Agent activity via hooks (preferred) with a conservative edit-shape heuristic fallback when hooks are not installed."
+        },
+        "cursor2discord.cursorAgentHooks": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Automatically install observe-only Cursor Agent hooks into `~/.cursor/hooks.json`. Foreign hooks are preserved. Turn off to remove only our entries."
+        },
+        "cursor2discord.activity.shell": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show shell / terminal command activity from agents."
+        },
+        "cursor2discord.activity.read": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show file-read activity from agents."
+        },
+        "cursor2discord.activity.write": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show file write/edit activity from agents."
+        },
+        "cursor2discord.activity.search": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show search / grep / glob / web activity from agents."
+        },
+        "cursor2discord.activity.mcp": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show MCP tool activity from agents."
+        },
+        "cursor2discord.activity.task": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Task / subagent activity."
+        },
+        "cursor2discord.activity.tab": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show Tab completion related agent activity when reported."
+        },
+        "cursor2discord.activity.thinking": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show between-turn thinking / stopped phase."
+        },
+        "cursor2discord.activity.other": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show other uncategorized agent tools."
+        },
+        "cursor2discord.activity.model": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include model name on the card / hover when known."
+        },
+        "cursor2discord.activity.tokens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include token counts when available (Claude token tier)."
+        },
+        "cursor2discord.activity.workspace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include workspace name on the card."
+        },
+        "cursor2discord.activity.file": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include file names / agent targets on the card."
+        },
+        "cursor2discord.activity.git": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include git branch / repo on the card."
         },
         "cursor2discord.priority": {
           "type": "array",
@@ -212,13 +287,13 @@
         },
         "cursor2discord.templates.cursorAi.details": {
           "type": "string",
-          "default": "Vibing with Cursor AI",
-          "description": "Line 1 during Cursor AI activity."
+          "default": "Cursor Agent — {agentActivity}",
+          "markdownDescription": "Line 1 during Cursor Agent activity. Variables: `{agentActivity}` `{agentTool}` `{agentVerb}` `{agentTarget}` `{agentModel}` plus the usual editing variables."
         },
         "cursor2discord.templates.cursorAi.state": {
           "type": "string",
-          "default": "{workspace} — {branch}",
-          "description": "Line 2 during Cursor AI activity."
+          "default": "{agentOpsSummary} · {workspace} — {branch}",
+          "markdownDescription": "Line 2 during Cursor Agent activity. `{agentOpsSummary}` shows parallel op counts."
         },
         "cursor2discord.buttons": {
           "type": "array",
@@ -253,7 +328,10 @@
     "build": "tsup",
     "watch": "tsup --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test \"src/**/*.test.ts\" \"plugins/**/*.test.mjs\"",
+    "test": "node --import tsx --test \"src/**/*.test.ts\" \"plugins/**/*.test.mjs\" \"hooks/**/*.test.mjs\"",
+    "test:scenarios": "node --import tsx src/testing/run-scenarios.ts",
+    "test:all": "npm run typecheck && npm test && npm run test:scenarios",
+    "sim": "node --import tsx src/testing/sim-presence.ts",
     "package": "npm run build && vsce package --no-dependencies",
     "publish:ovsx": "npm run package && ovsx publish cursor2discord-$npm_package_version.vsix"
   },

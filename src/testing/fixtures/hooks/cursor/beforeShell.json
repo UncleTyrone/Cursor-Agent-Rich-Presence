@@ -1,0 +1,8 @@
+{
+  "hook_event_name": "beforeShellExecution",
+  "conversation_id": "conv-fixture-1",
+  "generation_id": "gen-2",
+  "model": "composer",
+  "command": "npm run test",
+  "cwd": "/w"
+}

@@ -37,15 +37,19 @@ const TOKEN_TIER_COPY = join(HOME_DIR, "bridge.mjs");
 const VERBS = {
   Edit: "editing",
   Write: "writing",
+  StrReplace: "editing",
   NotebookEdit: "editing",
   Read: "reading",
   Bash: "running a command",
+  Shell: "running a command",
   Task: "delegating to a subagent",
   WebFetch: "reading the web",
   WebSearch: "searching the web",
   Grep: "searching",
   Glob: "looking for files",
   TodoWrite: "updating the plan",
+  AskUserQuestion: "asking a question",
+  Skill: "using a skill",
 };
 
 // Only when run as the hook itself. Importing it — which the tests do — must

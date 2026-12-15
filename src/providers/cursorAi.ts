@@ -64,6 +64,10 @@ export class CursorAiProvider implements vscode.Disposable {
 
   private observe(event: vscode.TextDocumentChangeEvent): void {
     if (!this.config.detectCursorAi) return;
+    // Hooks are authoritative. Never invent agent state when they are installed
+    // or when a live sidecar already confirms a session.
+    if (this.store.current.cursorHooksInstalled) return;
+    if (this.store.current.cursorAgentLive !== null) return;
     if (event.document.uri.scheme !== "file" && event.document.uri.scheme !== "untitled") return;
     if (event.contentChanges.length === 0) return;
 
@@ -87,6 +91,10 @@ export class CursorAiProvider implements vscode.Disposable {
 
   private evaluate(): void {
     this.windowTimer = undefined;
+    if (this.store.current.cursorHooksInstalled || this.store.current.cursorAgentLive !== null) {
+      this.resetWindow();
+      return;
+    }
     const now = Date.now();
 
     const confidence = classify({

@@ -1,0 +1,39 @@
+import { strict as assert } from "node:assert";
+import { describe, it } from "node:test";
+import {
+  HOOK_MARKER,
+  hasOurHooks,
+  reconcileHooksJson,
+} from "./hooksReconciler.js";
+
+describe("reconcileHooksJson", () => {
+  it("preserves foreign hooks while adding ours", () => {
+    const out = reconcileHooksJson(
+      {
+        version: 1,
+        hooks: {
+          afterFileEdit: [{ command: "other.sh" }],
+        },
+      },
+      "C:\\\\bridge.mjs",
+      true,
+    );
+    assert.equal(out.hooks!.afterFileEdit!.length, 2);
+    assert.equal(out.hooks!.afterFileEdit![0]!.command, "other.sh");
+    assert.equal(out.hooks!.afterFileEdit![1]!._cursor2discord, HOOK_MARKER);
+    assert.ok(out.hooks!.sessionStart);
+  });
+
+  it("removes only our hooks when disabled", () => {
+    const enabled = reconcileHooksJson(null, "/bridge.mjs", true);
+    const disabled = reconcileHooksJson(enabled, "/bridge.mjs", false);
+    assert.equal(hasOurHooks(disabled), false);
+    assert.deepEqual(disabled.hooks, {});
+  });
+
+  it("does not duplicate on re-reconcile", () => {
+    const once = reconcileHooksJson(null, "/bridge.mjs", true);
+    const twice = reconcileHooksJson(once, "/bridge.mjs", true);
+    assert.equal(twice.hooks!.preToolUse!.length, 1);
+  });
+});

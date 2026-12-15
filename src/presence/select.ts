@@ -14,6 +14,19 @@ function isClaudeActive(snapshot: Snapshot): boolean {
   return snapshot.claudeLive !== null || snapshot.claudeCode.sessions > 0;
 }
 
+/**
+ * Cursor Agent is active only from confirmed instrumentation (hooks live) or
+ * from the heuristic fallback when hooks are not installed. Never from
+ * "Cursor is open".
+ */
+export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean {
+  if (!config.detectCursorAi) return false;
+  if (snapshot.cursorAgentLive !== null) return true;
+  // Heuristic only when hooks are not the authority.
+  if (snapshot.cursorHooksInstalled) return false;
+  return snapshot.cursorAi.active;
+}
+
 export function select(snapshot: Snapshot, config: Config): ActivityKind {
   const idle = isIdle(snapshot, config);
 
@@ -23,7 +36,7 @@ export function select(snapshot: Snapshot, config: Config): ActivityKind {
         if (config.detectClaudeCode && isClaudeActive(snapshot)) return "claudeCode";
         break;
       case "cursorAi":
-        if (config.detectCursorAi && snapshot.cursorAi.active) return "cursorAi";
+        if (isCursorAgentActive(snapshot, config)) return "cursorAi";
         break;
       case "editing":
         if (snapshot.editor && !idle) return "editing";
@@ -45,6 +58,7 @@ export function select(snapshot: Snapshot, config: Config): ActivityKind {
 function isIdle(snapshot: Snapshot, config: Config): boolean {
   // An agent working while you read Twitter is exactly the state worth showing.
   if (config.detectClaudeCode && isClaudeActive(snapshot)) return false;
+  if (isCursorAgentActive(snapshot, config)) return false;
 
   const timeout = config.idleTimeoutSeconds;
   if (timeout <= 0) return false;

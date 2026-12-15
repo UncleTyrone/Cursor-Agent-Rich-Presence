@@ -1,7 +1,8 @@
 import type { Config } from "../config.js";
 import type { Snapshot } from "../state.js";
 import { appAsset, assetForLanguage, badgeForKind } from "./assets.js";
-import { clampField, compact, format, resolveVariables } from "./format.js";
+import { clampField, compact, format, resolveVariables, visibleOperations } from "./format.js";
+import { partySize } from "./rotate.js";
 import { select } from "./select.js";
 
 export interface Activity {
@@ -14,26 +15,31 @@ export interface Activity {
   readonly smallImageKey?: string;
   readonly smallImageText?: string;
   readonly buttons?: ReadonlyArray<{ label: string; url: string }>;
+  readonly party?: { size: [number, number] };
 }
 
 /** Snapshot → Discord payload. Pure; `null` means "clear the presence". */
-export function build(snapshot: Snapshot, config: Config): Activity | null {
+export function build(
+  snapshot: Snapshot,
+  config: Config,
+  now: number = Date.now(),
+): Activity | null {
   if (!config.enabled) return null;
 
   const kind = select(snapshot, config);
   if (kind === "idle" && config.idleBehavior === "clearPresence") return null;
 
   const template = config.templates[kind];
-  const details = clampField(format(template.details, snapshot, config));
+  const details = clampField(format(template.details, snapshot, config, now));
 
-  let state = clampField(format(template.state, snapshot, config));
+  let state = clampField(format(template.state, snapshot, config, now));
   // The Claude Code line leads with the session title and tokens, both of which
   // need the token tier. Without it the template still resolves — `{cursorUptime}`
   // always does — so an emptiness check isn't enough to notice there is nothing
   // Claude-specific left to say. Ask the snapshot instead, and borrow the editing
   // line rather than shipping `up 3h 12m` as a whole line of its own.
   if (kind === "claudeCode" && !hasClaudeDetail(snapshot, config)) {
-    state = clampField(format(config.templates.editing.state, snapshot, config));
+    state = clampField(format(config.templates.editing.state, snapshot, config, now));
   }
 
   // Everything empty means the templates resolved to nothing — send no payload
@@ -58,7 +64,11 @@ export function build(snapshot: Snapshot, config: Config): Activity | null {
   activity.largeImageKey = large.key;
   activity.largeImageText = large.text;
 
-  const hover = claudeHoverText(snapshot, config, kind);
+  const hover = kind === "claudeCode"
+    ? claudeHoverText(snapshot, config)
+    : kind === "cursorAi"
+      ? agentHoverText(snapshot, config)
+      : null;
   if (hover) activity.largeImageText = hover;
   if (small) {
     activity.smallImageKey = small.key;
@@ -69,6 +79,11 @@ export function build(snapshot: Snapshot, config: Config): Activity | null {
 
   const buttons = resolveButtons(snapshot, config);
   if (buttons.length > 0) activity.buttons = buttons;
+
+  if (kind === "cursorAi") {
+    const size = partySize(visibleOperations(snapshot, config).length);
+    if (size) activity.party = { size };
+  }
 
   return activity;
 }
@@ -85,7 +100,7 @@ function hasClaudeDetail(snapshot: Snapshot, config: Config): boolean {
   if (live.sessionTitle && config.privacy.mode !== "hideWorkspace" && config.privacy.mode !== "minimal") {
     return true;
   }
-  return live.tokens !== null && config.claudeCode.showTokens;
+  return live.tokens !== null && config.claudeCode.showTokens && config.activity.tokens;
 }
 
 /**
@@ -98,29 +113,38 @@ function badgeHoverText(
   config: Config,
   kind: ReturnType<typeof select>,
 ): string | null {
-  if (kind !== "claudeCode") return null;
+  if (kind !== "claudeCode" && kind !== "cursorAi") return null;
   // Respects the same privacy rules as the visible lines, via `{file}`.
   const file = format("{file}", snapshot, config);
   return file ? `Cursor — ${file}` : null;
 }
 
 /** `Opus · 15.5K in / 1.2K out · 8% ctx`, or null when there's nothing to say. */
-function claudeHoverText(
-  snapshot: Snapshot,
-  config: Config,
-  kind: ReturnType<typeof select>,
-): string | null {
-  if (kind !== "claudeCode") return null;
+function claudeHoverText(snapshot: Snapshot, config: Config): string | null {
   const live = snapshot.claudeLive;
   if (!live) return null;
 
   const parts: string[] = [];
-  if (live.model) parts.push(live.model);
-  if (live.tokens && config.claudeCode.showTokens) {
+  if (live.model && config.activity.model) parts.push(live.model);
+  if (live.tokens && config.claudeCode.showTokens && config.activity.tokens) {
     parts.push(`${compact(live.tokens.input)} in / ${compact(live.tokens.output)} out`);
     parts.push(`${live.tokens.usedPercentage}% ctx`);
   }
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function agentHoverText(snapshot: Snapshot, config: Config): string | null {
+  const live = snapshot.cursorAgentLive;
+  if (!live) {
+    // Heuristic fallback has no sidecar — still mark the source honestly.
+    return snapshot.cursorAi.active && !snapshot.cursorHooksInstalled ? "heuristic" : null;
+  }
+  const parts: string[] = [];
+  if (live.model && config.activity.model) parts.push(live.model);
+  const n = visibleOperations(snapshot, config).length;
+  if (n > 1) parts.push(`${n} ops`);
+  parts.push(live.source === "hooks" ? "hooks" : "heuristic");
+  return parts.join(" · ");
 }
 
 function startFor(
@@ -132,6 +156,7 @@ function startFor(
   // only knows when it noticed.
   if (kind === "claudeCode" && snapshot.claudeLive) return snapshot.claudeLive.startedAt;
   if (kind === "claudeCode" && snapshot.claudeCode.since) return snapshot.claudeCode.since;
+  if (kind === "cursorAi" && snapshot.cursorAgentLive) return snapshot.cursorAgentLive.startedAt;
   if (kind === "cursorAi" && snapshot.cursorAi.since) return snapshot.cursorAi.since;
   return config.elapsedTimeResetsOnFileChange ? snapshot.fileOpenedAt : snapshot.sessionStartedAt;
 }

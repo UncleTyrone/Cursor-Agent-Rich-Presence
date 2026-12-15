@@ -1,4 +1,6 @@
 import type { Config } from "../config.js";
+import { defaultActivityShow } from "../configDefaults.js";
+import type { AgentOperation, CursorAgentLiveState } from "../agent/types.js";
 import type { ClaudeLiveState, Snapshot } from "../state.js";
 
 /**
@@ -19,12 +21,14 @@ export const config: Config = {
   claudeCodeCommands: ["claude"],
   claudeCode: { liveActivity: true, showTokens: true },
   detectCursorAi: true,
+  cursorAgentHooks: true,
   priority: ["claudeCode", "cursorAi", "editing", "idle"],
   privacy: {
     mode: "full",
     ignoredWorkspaces: [],
     ignoredFiles: ["**/.env", "**/*.pem"],
   },
+  activity: defaultActivityShow(),
   templates: {
     editing: { details: "Editing {file}", state: "{workspace} — {branch}" },
     idle: { details: "Idle", state: "in {workspace}" },
@@ -32,7 +36,10 @@ export const config: Config = {
       details: "Claude Code — {claudeActivity}",
       state: "{sessionTitle} · {tokenSummary} · up {cursorUptime}",
     },
-    cursorAi: { details: "Vibing with Cursor AI", state: "{workspace} — {branch}" },
+    cursorAi: {
+      details: "Cursor Agent — {agentActivity}",
+      state: "{agentOpsSummary} · {workspace} — {branch}",
+    },
   },
   buttons: [],
   statusBar: { enabled: true },
@@ -47,7 +54,9 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     git: { branch: "main", repoName: "my-project", remoteUrl: null },
     claudeCode: { sessions: 0, since: null },
     claudeLive: null,
+    cursorAgentLive: null,
     cursorAi: { active: false, since: null, confidence: 0 },
+    cursorHooksInstalled: false,
     focused: true,
     unfocusedSince: null,
     lastInputAt: now,
@@ -65,6 +74,36 @@ export function live(overrides: Partial<ClaudeLiveState> = {}): ClaudeLiveState 
     model: "Opus",
     activity: { tool: "Edit", verb: "editing", target: "client.ts" },
     tokens: { input: 15500, output: 1200, usedPercentage: 8 },
+    ...overrides,
+  };
+}
+
+export function agentOp(overrides: Partial<AgentOperation> = {}): AgentOperation {
+  return {
+    id: "c1:main",
+    parentId: null,
+    kind: "main",
+    tool: "Shell",
+    verb: "running a command",
+    target: "npm test",
+    phase: "running",
+    since: now,
+    model: "gpt-test",
+    category: "shell",
+    ...overrides,
+  };
+}
+
+export function agentLive(
+  overrides: Partial<CursorAgentLiveState> = {},
+): CursorAgentLiveState {
+  return {
+    conversationId: "c1",
+    startedAt: now,
+    model: "gpt-test",
+    source: "hooks",
+    operations: [agentOp()],
+    updatedAt: now,
     ...overrides,
   };
 }

@@ -1,5 +1,8 @@
 import * as vscode from "vscode";
+import type { CursorAgentLiveState } from "./agent/types.js";
 import { debounce } from "./util/throttle.js";
+
+export type { CursorAgentLiveState, AgentOperation } from "./agent/types.js";
 
 export interface EditorState {
   readonly fileName: string;
@@ -54,11 +57,22 @@ export interface Snapshot {
   readonly claudeCode: { readonly sessions: number; readonly since: number | null };
   /** Null when the plugin is not installed; `terminal.ts` is then the only signal. */
   readonly claudeLive: ClaudeLiveState | null;
+  /**
+   * Cursor Agent live state from hooks (or a single synthetic op from the
+   * edit heuristic). Null when no agent session is confirmed.
+   */
+  readonly cursorAgentLive: CursorAgentLiveState | null;
+  /**
+   * Heuristic-only signal. Presence prefers `cursorAgentLive` when set.
+   * Kept for backward-compatible snapshot fields and tests.
+   */
   readonly cursorAi: {
     readonly active: boolean;
     readonly since: number | null;
     readonly confidence: number;
   };
+  /** True when our Cursor hooks are installed in ~/.cursor/hooks.json. */
+  readonly cursorHooksInstalled: boolean;
   readonly focused: boolean;
   /** When focus was lost, or null while focused. Independent of `lastInputAt`. */
   readonly unfocusedSince: number | null;
@@ -74,7 +88,9 @@ function initial(now: number): Snapshot {
     git: null,
     claudeCode: { sessions: 0, since: null },
     claudeLive: null,
+    cursorAgentLive: null,
     cursorAi: { active: false, since: null, confidence: 0 },
+    cursorHooksInstalled: false,
     focused: vscode.window.state.focused,
     unfocusedSince: vscode.window.state.focused ? null : now,
     lastInputAt: now,

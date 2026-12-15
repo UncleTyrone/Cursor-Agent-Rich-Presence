@@ -1,0 +1,228 @@
+/**
+ * Pure Cursor Agent hook → sidecar fragment logic.
+ * The CLI entry (`hooks/cursor-agent/bridge.mjs`) and unit tests both use this.
+ */
+
+import { basename, redactIfSecret, safeCommandFragment } from "../util/sanitize.js";
+import {
+  type AgentOperation,
+  type AgentSidecarLike,
+  categoryForTool,
+  verbForTool,
+} from "./hookBridgeTypes.js";
+
+export type { AgentOperation, AgentSidecarLike } from "./hookBridgeTypes.js";
+export { categoryForTool, verbForTool } from "./hookBridgeTypes.js";
+
+interface HookPayload {
+  readonly hook_event_name?: string;
+  readonly conversation_id?: string;
+  readonly generation_id?: string;
+  readonly model?: string;
+  readonly model_id?: string;
+  readonly workspace_roots?: string[];
+  readonly cwd?: string;
+  readonly tool_name?: string;
+  readonly tool_input?: unknown;
+  readonly command?: string;
+  readonly file_path?: string;
+  readonly subagent_type?: string;
+  readonly subagent_id?: string;
+  readonly parent_conversation_id?: string;
+  readonly is_parallel_worker?: boolean;
+}
+
+/** Apply one hook event to a sidecar. Returns null for SessionEnd (caller deletes). */
+export function applyHookEvent(
+  previous: AgentSidecarLike | null,
+  payload: HookPayload,
+  now: number = Date.now(),
+  pid: number | null = typeof process.ppid === "number" ? process.ppid : null,
+): AgentSidecarLike | "delete" | null {
+  const event = payload.hook_event_name;
+  if (!event) return null;
+
+  const conversationId =
+    str(payload.conversation_id) ?? previous?.conversationId ?? null;
+  if (!conversationId) return null;
+
+  if (event === "sessionEnd") return "delete";
+
+  const cwd =
+    str(payload.cwd) ??
+    (Array.isArray(payload.workspace_roots) ? str(payload.workspace_roots[0]) : null) ??
+    previous?.cwd ??
+    null;
+  const model = str(payload.model_id) ?? str(payload.model) ?? previous?.model ?? null;
+
+  const base: AgentSidecarLike = {
+    version: 1,
+    conversationId,
+    pid: pid ?? previous?.pid ?? null,
+    cwd,
+    model,
+    startedAt: previous?.startedAt ?? now,
+    updatedAt: now,
+    operations: previous?.operations ? [...previous.operations] : [],
+  };
+
+  if (event === "sessionStart") {
+    return { ...base, startedAt: now, operations: [], model };
+  }
+
+  if (event === "stop" || event === "afterAgentThought") {
+    const thinking: AgentOperation = {
+      id: `${conversationId}:main`,
+      parentId: null,
+      kind: "main",
+      tool: null,
+      verb: "thinking",
+      target: null,
+      phase: "thinking",
+      since: now,
+      model,
+      category: "thinking",
+    };
+    return { ...base, operations: upsertOp(base.operations, thinking) };
+  }
+
+  if (
+    event === "preToolUse" ||
+    event === "beforeShellExecution" ||
+    event === "beforeMCPExecution" ||
+    event === "beforeReadFile" ||
+    event === "subagentStart"
+  ) {
+    const op = operationFromStart(payload, conversationId, model, now);
+    if (!op) return base;
+    return { ...base, operations: upsertOp(base.operations, op) };
+  }
+
+  if (
+    event === "postToolUse" ||
+    event === "afterShellExecution" ||
+    event === "afterMCPExecution" ||
+    event === "afterFileEdit"
+  ) {
+    // Hold last tool — do not clear. Touch updatedAt only.
+    return base;
+  }
+
+  if (event === "postToolUseFailure") {
+    const tool = str(payload.tool_name);
+    const id = opId(conversationId, payload, tool);
+    const existing = base.operations.find((o) => o.id === id);
+    if (!existing) return base;
+    const failed: AgentOperation = { ...existing, phase: "failed", since: now };
+    return { ...base, operations: upsertOp(base.operations, failed) };
+  }
+
+  if (event === "subagentStop") {
+    const id = opId(conversationId, payload, str(payload.subagent_type) ?? "Task");
+    return { ...base, operations: base.operations.filter((o) => o.id !== id) };
+  }
+
+  return base;
+}
+
+function operationFromStart(
+  payload: HookPayload,
+  conversationId: string,
+  model: string | null,
+  now: number,
+): AgentOperation | null {
+  const event = payload.hook_event_name ?? "";
+  const tool =
+    str(payload.tool_name) ??
+    (event === "beforeShellExecution" ? "Shell" : null) ??
+    (event === "subagentStart" ? "Task" : null);
+  if (!tool && event !== "beforeReadFile") return null;
+
+  const resolvedTool = tool ?? "Read";
+  const target = targetFromPayload(payload, resolvedTool);
+  const isSub =
+    event === "subagentStart" ||
+    payload.is_parallel_worker === true ||
+    Boolean(payload.subagent_id);
+
+  return {
+    id: opId(conversationId, payload, resolvedTool),
+    parentId: isSub ? `${conversationId}:main` : null,
+    kind: isSub ? "subagent" : "main",
+    tool: resolvedTool,
+    verb: verbForTool(resolvedTool),
+    target,
+    phase: "running",
+    since: now,
+    model,
+    category: categoryForTool(resolvedTool, event),
+  };
+}
+
+function targetFromPayload(payload: HookPayload, tool: string): string | null {
+  const input = coerceInput(payload.tool_input);
+
+  if (tool === "Shell" || tool === "Bash" || payload.hook_event_name === "beforeShellExecution") {
+    return safeCommandFragment(str(payload.command) ?? str(input?.command));
+  }
+
+  const file =
+    str(payload.file_path) ??
+    str(input?.file_path) ??
+    str(input?.notebook_path) ??
+    str(input?.path);
+  if (file) return redactIfSecret(basename(file));
+
+  if (tool === "Task" || payload.hook_event_name === "subagentStart") {
+    return redactIfSecret(str(payload.subagent_type) ?? str(input?.subagent_type));
+  }
+
+  if (tool.startsWith("MCP:") || tool.startsWith("mcp:")) {
+    return redactIfSecret(tool.replace(/^MCP:/i, ""));
+  }
+
+  if (tool === "Grep" || tool === "Glob") {
+    const scope = str(input?.path);
+    return scope ? redactIfSecret(basename(scope)) : null;
+  }
+
+  if (tool === "WebFetch") {
+    const url = str(input?.url);
+    if (!url) return null;
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+function coerceInput(value: unknown): Record<string, unknown> | null {
+  if (!value) return null;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof value === "object") return value as Record<string, unknown>;
+  return null;
+}
+
+function opId(conversationId: string, payload: HookPayload, tool: string | null): string {
+  if (payload.subagent_id) return `${conversationId}:sub:${payload.subagent_id}`;
+  if (payload.generation_id && tool) return `${conversationId}:${payload.generation_id}:${tool}`;
+  return `${conversationId}:main`;
+}
+
+function upsertOp(list: readonly AgentOperation[], op: AgentOperation): AgentOperation[] {
+  return [...list.filter((o) => o.id !== op.id), op];
+}
+
+function str(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}

@@ -1,0 +1,83 @@
+/**
+ * Shared shapes for Cursor Agent (and parallel-op) presence. vscode-free so
+ * bridges, providers, and the CLI scenario runner share one contract.
+ */
+
+export type AgentOpKind = "main" | "subagent";
+export type AgentPhase = "running" | "thinking" | "failed";
+
+export interface AgentOperation {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly kind: AgentOpKind;
+  readonly tool: string | null;
+  readonly verb: string;
+  readonly target: string | null;
+  readonly phase: AgentPhase;
+  readonly since: number;
+  readonly model: string | null;
+  /** Tool category for granular show toggles. */
+  readonly category: ActivityCategory;
+}
+
+export type ActivityCategory =
+  | "shell"
+  | "read"
+  | "write"
+  | "search"
+  | "mcp"
+  | "task"
+  | "tab"
+  | "thinking"
+  | "other";
+
+export interface CursorAgentLiveState {
+  readonly conversationId: string;
+  readonly startedAt: number;
+  readonly model: string | null;
+  /** hooks = authoritative instrumentation; heuristic = edit-shape fallback. */
+  readonly source: "hooks" | "heuristic";
+  readonly operations: readonly AgentOperation[];
+  readonly updatedAt: number;
+}
+
+/** Map a tool / event name to a toggle category. */
+export function categoryForTool(tool: string | null | undefined, event?: string): ActivityCategory {
+  if (event === "afterAgentThought" || event === "stop" || (!tool && event === "Stop")) {
+    return "thinking";
+  }
+  if (!tool) return "other";
+  const t = tool.toLowerCase();
+  if (t.startsWith("mcp:") || t.includes("mcp")) return "mcp";
+  if (t === "shell" || t === "bash") return "shell";
+  if (t === "read" || t === "tabread") return "read";
+  if (t === "write" || t === "edit" || t === "stredit" || t === "notebookedit" || t === "tabwrite") {
+    return "write";
+  }
+  if (t === "grep" || t === "glob" || t === "websearch" || t === "webfetch") return "search";
+  if (t === "task") return "task";
+  if (t.includes("tab")) return "tab";
+  return "other";
+}
+
+export function verbForTool(tool: string | null): string {
+  if (!tool) return "thinking";
+  const map: Record<string, string> = {
+    Edit: "editing",
+    Write: "writing",
+    StrReplace: "editing",
+    NotebookEdit: "editing",
+    Read: "reading",
+    Shell: "running a command",
+    Bash: "running a command",
+    Task: "delegating to a subagent",
+    WebFetch: "reading the web",
+    WebSearch: "searching the web",
+    Grep: "searching",
+    Glob: "looking for files",
+    TodoWrite: "updating the plan",
+  };
+  if (map[tool]) return map[tool]!;
+  if (tool.startsWith("MCP:") || tool.startsWith("mcp:")) return "using MCP";
+  return "working";
+}

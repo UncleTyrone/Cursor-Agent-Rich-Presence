@@ -122,9 +122,11 @@ describe("other states", () => {
     });
   });
 
-  it("carries no claude hover text outside a claude session", () => {
+  it("uses agent hover text for heuristic Cursor AI, not Claude hover", () => {
     const s = snapshot({ editor: editor(), cursorAi: { active: true, since: now, confidence: 1 } });
-    assert.equal(build(s, config)!.largeImageText, "Cursor");
+    const activity = build(s, config)!;
+    assert.equal(activity.details, "Cursor Agent — working");
+    assert.equal(activity.largeImageText, "heuristic");
   });
 
   it("drops the badge when there is no AI and no language to put in it", () => {

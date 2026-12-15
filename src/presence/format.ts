@@ -1,5 +1,7 @@
 import type { Config } from "../config.js";
+import type { AgentOperation } from "../agent/types.js";
 import type { Snapshot } from "../state.js";
+import { focusOperation } from "./rotate.js";
 
 /**
  * Template expansion.
@@ -11,6 +13,18 @@ import type { Snapshot } from "../state.js";
 
 const VARIABLE = /\{(\w+)\}/g;
 
+export function visibleOperations(
+  snapshot: Snapshot,
+  config: Config,
+): readonly AgentOperation[] {
+  const live = snapshot.cursorAgentLive;
+  if (!live) return [];
+  return live.operations.filter((op) => {
+    if (op.category === "thinking" && !config.activity.thinking) return false;
+    return config.activity[op.category] !== false;
+  });
+}
+
 export function resolveVariables(
   snapshot: Snapshot,
   config: Config,
@@ -19,15 +33,37 @@ export function resolveVariables(
   const { editor, workspace, git, claudeLive } = snapshot;
   const mode = config.privacy.mode;
 
-  const hideFiles = mode === "hideFileNames" || mode === "minimal";
-  const hideWorkspace = mode === "hideWorkspace" || mode === "minimal";
+  const hideFiles =
+    mode === "hideFileNames" || mode === "minimal" || config.activity.file === false;
+  const hideWorkspace =
+    mode === "hideWorkspace" || mode === "minimal" || config.activity.workspace === false;
+  const hideGit = hideWorkspace || config.activity.git === false;
 
   const activity = claudeLive?.activity ?? null;
   const target = activity?.target ?? null;
   // The target is a file name Claude is touching, so it answers to the same
   // rules as the file the user has open.
   const hideTarget = hideFiles || (target !== null && matchesIgnored(target, config));
-  const tokens = config.claudeCode.showTokens ? (claudeLive?.tokens ?? null) : null;
+  const showTokens = config.claudeCode.showTokens && config.activity.tokens;
+  const tokens = showTokens ? (claudeLive?.tokens ?? null) : null;
+
+  const ops = visibleOperations(snapshot, config);
+  const focused = focusOperation(ops, now);
+  const agentTarget = focused?.target ?? null;
+  const hideAgentTarget =
+    hideFiles || (agentTarget !== null && matchesIgnored(agentTarget, config));
+
+  const agentActivity = focused
+    ? hideAgentTarget || !agentTarget
+      ? focused.verb
+      : `${focused.verb} ${agentTarget}`
+    : snapshot.cursorAgentLive?.source === "heuristic" ||
+        (snapshot.cursorAi.active && !snapshot.cursorHooksInstalled)
+      ? "working"
+      : null;
+
+  const opsSummary =
+    ops.length > 1 ? `${ops.length} parallel ops` : ops.length === 1 ? "1 agent op" : null;
 
   return {
     tool: activity?.tool ?? null,
@@ -43,7 +79,10 @@ export function resolveVariables(
     // AI-generated from the user's prompt, so it reveals at least as much as a
     // file name does.
     sessionTitle: hideWorkspace ? null : (claudeLive?.sessionTitle ?? null),
-    model: claudeLive?.model ?? null,
+    model:
+      config.activity.model === false
+        ? null
+        : (claudeLive?.model ?? snapshot.cursorAgentLive?.model ?? null),
     tokensIn: tokens ? String(tokens.input) : null,
     tokensOut: tokens ? String(tokens.output) : null,
     contextPercent: tokens ? String(tokens.usedPercentage) : null,
@@ -58,14 +97,21 @@ export function resolveVariables(
     // — within a second or two of Cursor launching.
     cursorUptime: duration(now - snapshot.sessionStartedAt),
     claudeUptime: claudeLive ? duration(now - claudeLive.startedAt) : null,
+    agentActivity,
+    agentTool: focused?.tool ?? null,
+    agentVerb: focused?.verb ?? null,
+    agentTarget: hideAgentTarget ? null : agentTarget,
+    agentOpsSummary: opsSummary,
+    agentModel:
+      config.activity.model === false ? null : (snapshot.cursorAgentLive?.model ?? null),
     file: hideFiles ? null : (editor?.fileName ?? null),
     ext: hideFiles ? null : (extensionOf(editor?.fileName) ?? null),
     relPath: hideFiles || hideWorkspace ? null : (editor?.relPath ?? null),
     language: editor?.languageId ?? null,
     workspace: hideWorkspace ? null : (workspace?.name ?? null),
-    repo: hideWorkspace ? null : (git?.repoName ?? null),
-    branch: hideWorkspace ? null : (git?.branch ?? null),
-    repoUrl: hideWorkspace ? null : (git?.remoteUrl ?? null),
+    repo: hideGit ? null : (git?.repoName ?? null),
+    branch: hideGit ? null : (git?.branch ?? null),
+    repoUrl: hideGit ? null : (git?.remoteUrl ?? null),
     line: editor ? String(editor.line) : null,
     column: editor ? String(editor.column) : null,
     lineCount: editor ? String(editor.lineCount) : null,

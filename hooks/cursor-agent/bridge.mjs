@@ -16,7 +16,7 @@
  * extension reaps by updatedAt staleness.
  */
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { argv } from "node:process";
@@ -144,10 +144,13 @@ function applyPayloadLocked(payload, conversationId, event) {
     previous?.cwd ??
     null;
   const model = str(payload.model_id) ?? str(payload.model) ?? previous?.model ?? null;
+  const parentConversationId =
+    str(payload.parent_conversation_id) ?? previous?.parentConversationId ?? null;
 
   const base = {
     version: SIDECAR_VERSION,
     conversationId,
+    parentConversationId,
     // Never process.ppid — Cursor hook parents are not the agent session.
     pid: null,
     cwd,
@@ -379,6 +382,11 @@ function reapStaleSubagents(operations, now) {
 function withSidecarLock(conversationId, fn) {
   const file = pathFor(conversationId);
   if (!file) return fn();
+  try {
+    mkdirSync(sessionsDir(), { recursive: true });
+  } catch {
+    // best-effort
+  }
   const lockPath = `${file}.lock`;
   const deadline = Date.now() + 400;
   while (Date.now() < deadline) {
@@ -394,6 +402,15 @@ function withSidecarLock(conversationId, fn) {
         }
       }
     } catch {
+      // Reclaim locks left by a crashed hook process.
+      try {
+        if (Date.now() - statSync(lockPath).mtimeMs > 2000) {
+          rmSync(lockPath);
+          continue;
+        }
+      } catch {
+        // lock gone or unreadable
+      }
       const spinUntil = Date.now() + 5;
       while (Date.now() < spinUntil) {
         /* brief wait for the other writer */

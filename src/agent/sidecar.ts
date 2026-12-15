@@ -13,6 +13,8 @@ export const AGENT_SIDECAR_VERSION = 1;
 export interface AgentSidecar {
   readonly version: number;
   readonly conversationId: string;
+  /** Set when this conversation is a worker under another Agent chat. */
+  readonly parentConversationId: string | null;
   readonly pid: number | null;
   readonly cwd: string | null;
   readonly model: string | null;
@@ -39,6 +41,10 @@ export function parseAgentSidecar(raw: unknown): AgentSidecar | null {
   return {
     version: AGENT_SIDECAR_VERSION,
     conversationId: o.conversationId,
+    parentConversationId:
+      typeof o.parentConversationId === "string" && o.parentConversationId
+        ? o.parentConversationId
+        : null,
     pid: typeof o.pid === "number" ? o.pid : null,
     cwd: typeof o.cwd === "string" ? o.cwd : null,
     model: typeof o.model === "string" ? o.model : null,
@@ -81,13 +87,37 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
 
 /**
  * Worker tool hooks use a new conversation_id while subagentStart/Stop keep the
- * parent id. Picking a single sidecar by updatedAt hides siblings — merge all
- * live workspace sidecars so party size reflects real parallelism.
+ * parent id. Merge only the most recently active parent family (root + children
+ * linked via parentConversationId) so unrelated chats in the same folder stay
+ * separate, and drop parent `kind:"subagent"` rows when child sidecars exist
+ * (those workers already contribute their own `:main` tool rows).
  */
 export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number = Date.now()): AgentSidecar | null {
   if (sidecars.length === 0) return null;
-  const sorted = [...sidecars].sort((a, b) => a.startedAt - b.startedAt);
+  const byId = new Map(sidecars.map((s) => [s.conversationId, s]));
+  const roots = sidecars.filter(
+    (s) => !s.parentConversationId || !byId.has(s.parentConversationId),
+  );
+
+  let best: AgentSidecar[] = [];
+  let bestScore = -1;
+  for (const root of roots) {
+    const family = [
+      root,
+      ...sidecars.filter((s) => s.parentConversationId === root.conversationId),
+    ];
+    const score = Math.max(...family.map((s) => s.updatedAt));
+    if (score >= bestScore) {
+      bestScore = score;
+      best = family;
+    }
+  }
+
+  const sorted = [...best].sort((a, b) => a.startedAt - b.startedAt);
   const primary = sorted[0]!;
+  const childIds = new Set(
+    best.filter((s) => s.conversationId !== primary.conversationId).map((s) => s.conversationId),
+  );
   const ops = new Map<string, AgentOperation>();
   let updatedAt = primary.updatedAt;
   let model = primary.model;
@@ -95,12 +125,17 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
     for (const op of s.operations) {
+      // Parent subagent placeholders duplicate child conversation mains.
+      if (s.conversationId === primary.conversationId && childIds.size > 0 && op.kind === "subagent") {
+        continue;
+      }
       ops.set(op.id, op);
     }
   }
   return {
     version: AGENT_SIDECAR_VERSION,
     conversationId: primary.conversationId,
+    parentConversationId: primary.parentConversationId,
     pid: primary.pid,
     cwd: primary.cwd,
     model,

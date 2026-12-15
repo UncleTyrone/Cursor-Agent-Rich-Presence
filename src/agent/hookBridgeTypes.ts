@@ -5,6 +5,7 @@ export { categoryForTool, verbForTool } from "./types.js";
 export interface AgentSidecarLike {
   readonly version: number;
   readonly conversationId: string;
+  readonly parentConversationId: string | null;
   readonly pid: number | null;
   readonly cwd: string | null;
   readonly model: string | null;

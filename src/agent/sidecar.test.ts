@@ -30,6 +30,7 @@ function side(overrides: Partial<AgentSidecar> = {}): AgentSidecar {
   return {
     version: 1,
     conversationId: "parent",
+    parentConversationId: null,
     pid: null,
     cwd: "/w",
     model: "gpt",
@@ -41,31 +42,60 @@ function side(overrides: Partial<AgentSidecar> = {}): AgentSidecar {
 }
 
 describe("mergeLiveSidecars", () => {
-  it("merges parent and child conversation ops", () => {
+  it("merges a parent with its linked children only", () => {
     const parent = side({
       conversationId: "parent",
       startedAt: now - 5000,
       updatedAt: now - 100,
-      operations: [op({ id: "parent:main", tool: "Read", category: "read" })],
-    });
-    const child = side({
-      conversationId: "child",
-      startedAt: now - 1000,
-      updatedAt: now,
       operations: [
+        op({ id: "parent:main", tool: "Read", category: "read" }),
         op({
-          id: "child:main",
-          kind: "main",
-          tool: "Shell",
-          category: "shell",
+          id: "parent:sub:w1",
+          kind: "subagent",
+          tool: "Task",
+          target: "explore",
+          category: "task",
         }),
       ],
     });
-    const merged = mergeLiveSidecars([child, parent], now);
+    const child = side({
+      conversationId: "child",
+      parentConversationId: "parent",
+      startedAt: now - 1000,
+      updatedAt: now,
+      operations: [op({ id: "child:main", tool: "Shell", category: "shell" })],
+    });
+    const other = side({
+      conversationId: "other-chat",
+      startedAt: now - 9000,
+      updatedAt: now - 50,
+      operations: [op({ id: "other:main", tool: "Write", category: "write" })],
+    });
+    const merged = mergeLiveSidecars([child, parent, other], now);
     assert.ok(merged);
     assert.equal(merged.conversationId, "parent");
+    // Parent subagent dropped when child exists; child's main kept; unrelated chat ignored.
     assert.equal(merged.operations.length, 2);
-    assert.equal(merged.updatedAt, now);
+    assert.ok(merged.operations.some((o) => o.id === "parent:main"));
+    assert.ok(merged.operations.some((o) => o.id === "child:main"));
+    assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), false);
+    assert.equal(merged.operations.some((o) => o.id === "other:main"), false);
+  });
+
+  it("picks the most recently active family", () => {
+    const old = side({
+      conversationId: "old",
+      updatedAt: now - 10_000,
+      operations: [op({ id: "old:main" })],
+    });
+    const neu = side({
+      conversationId: "new",
+      updatedAt: now,
+      operations: [op({ id: "new:main" })],
+    });
+    const merged = mergeLiveSidecars([old, neu], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "new");
   });
 });
 

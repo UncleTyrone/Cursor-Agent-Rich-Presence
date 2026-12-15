@@ -119,7 +119,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
       return;
     }
     for (const name of names) {
-      if (!name.endsWith(".json")) continue;
+      if (!name.endsWith(".json") && !name.endsWith(".json.lock")) continue;
       try {
         fs.unlinkSync(path.join(this.dir, name));
       } catch {

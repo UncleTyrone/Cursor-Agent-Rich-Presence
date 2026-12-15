@@ -61,10 +61,13 @@ export function applyHookEvent(
     previous?.cwd ??
     null;
   const model = str(payload.model_id) ?? str(payload.model) ?? previous?.model ?? null;
+  const parentConversationId =
+    str(payload.parent_conversation_id) ?? previous?.parentConversationId ?? null;
 
   const base: AgentSidecarLike = {
     version: 1,
     conversationId,
+    parentConversationId,
     // Never inherit a stale/wrong pid from a previous buggy write; only keep an
     // explicitly passed pid (tests) or leave null for updatedAt-based liveness.
     pid: pid ?? null,

@@ -222,6 +222,11 @@ function startOp(payload, conversationId, model, now) {
   if (!tool && event === "beforeShellExecution") tool = "Shell";
   if (!tool && event === "subagentStart") tool = "Task";
   if (!tool && event === "beforeReadFile") tool = "Read";
+  // beforeMCPExecution often sends a bare server tool name; normalize so
+  // category/verb match preToolUse's `MCP:<tool>` form and activity.mcp works.
+  if (tool && (event === "beforeMCPExecution" || event === "afterMCPExecution")) {
+    if (!/^mcp:/i.test(tool)) tool = `MCP:${tool}`;
+  }
   if (!tool) return null;
 
   // Only mark subagent when we have a distinct sanitized id — otherwise a
@@ -284,14 +289,15 @@ function redactIfSecret(value) {
 
 function categoryFor(tool, event) {
   if (event === "afterAgentThought" || event === "stop") return "thinking";
+  if (event === "beforeMCPExecution" || event === "afterMCPExecution") return "mcp";
   const t = String(tool).toLowerCase();
   if (t.startsWith("mcp")) return "mcp";
   if (t === "shell" || t === "bash") return "shell";
+  if (t.includes("tab")) return "tab";
   if (t === "read") return "read";
-  if (t === "write" || t === "edit" || t === "streplace" || t === "notebookedit") return "write";
+  if (t === "write" || t === "edit" || t === "strreplace" || t === "notebookedit") return "write";
   if (t === "grep" || t === "glob" || t === "websearch" || t === "webfetch") return "search";
   if (t === "task") return "task";
-  if (t.includes("tab")) return "tab";
   return "other";
 }
 

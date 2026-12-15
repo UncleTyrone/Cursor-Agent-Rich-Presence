@@ -99,6 +99,24 @@ describe("applyHookEvent", () => {
     assert.ok(state.operations.every((o) => o.kind === "subagent"));
   });
 
+  it("normalizes bare beforeMCPExecution tools to MCP: prefix", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "beforeMCPExecution",
+        tool_name: "browser_navigate",
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.tool, "MCP:browser_navigate");
+    assert.equal(state.operations[0]!.category, "mcp");
+    assert.equal(state.operations[0]!.verb, "using MCP");
+  });
+
   it("does not overwrite :main as a subagent without subagent_id", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");

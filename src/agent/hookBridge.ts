@@ -156,10 +156,13 @@ function operationFromStart(
   now: number,
 ): AgentOperation | null {
   const event = payload.hook_event_name ?? "";
-  const tool =
+  let tool =
     str(payload.tool_name) ??
     (event === "beforeShellExecution" ? "Shell" : null) ??
     (event === "subagentStart" ? "Task" : null);
+  if (tool && (event === "beforeMCPExecution" || event === "afterMCPExecution")) {
+    if (!/^mcp:/i.test(tool)) tool = `MCP:${tool}`;
+  }
   if (!tool && event !== "beforeReadFile") return null;
 
   const resolvedTool = tool ?? "Read";

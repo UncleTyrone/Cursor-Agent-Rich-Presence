@@ -102,7 +102,7 @@ describe("mergeLiveSidecars", () => {
     const parent = side({
       conversationId: "parent",
       parentConversationId: "parent",
-      updatedAt: now,
+      updatedAt: now - 100,
       operations: [
         op({ id: "parent:main" }),
         op({
@@ -110,30 +110,30 @@ describe("mergeLiveSidecars", () => {
           kind: "subagent",
           tool: "Task",
           category: "task",
-          since: now - 600,
         }),
       ],
     });
-    const worker = side({
+    const child = side({
       conversationId: "worker",
-      parentConversationId: null,
+      parentConversationId: "parent",
       cwd: "/w",
       startedAt: now - 500,
       updatedAt: now,
       operations: [op({ id: "worker:main" })],
     });
-    const merged = mergeLiveSidecars([parent, worker], now);
+    const merged = mergeLiveSidecars([parent, child], now);
     assert.ok(merged);
     assert.equal(merged.conversationId, "parent");
+    assert.equal(merged.parentConversationId, null);
     assert.ok(merged.operations.some((o) => o.id === "worker:main"));
     assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), false);
   });
 
-  it("does not absorb a newer peer Agent chat as a Task worker", () => {
+  it("does not merge an unlinked peer chat into a Task parent", () => {
     const parent = side({
       conversationId: "parent",
-      startedAt: now - 300_000,
-      updatedAt: now - 1000,
+      startedAt: now - 60_000,
+      updatedAt: now,
       operations: [
         op({ id: "parent:main" }),
         op({
@@ -141,8 +141,7 @@ describe("mergeLiveSidecars", () => {
           kind: "subagent",
           tool: "Task",
           category: "task",
-          // Spawn well outside the orphan adoption window.
-          since: now - 200_000,
+          since: now - 1000,
         }),
       ],
     });
@@ -156,9 +155,16 @@ describe("mergeLiveSidecars", () => {
     });
     const merged = mergeLiveSidecars([parent, peer], now);
     assert.ok(merged);
-    assert.equal(merged.conversationId, "peer");
-    assert.ok(merged.operations.some((o) => o.id === "peer:main"));
-    assert.equal(merged.operations.some((o) => o.id === "parent:main"), false);
+    assert.equal(merged.operations.some((o) => o.id === "peer:main"), false);
+    assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), true);
+    // Fresher peer wins as its own family when it has newer activity.
+    const fresher = mergeLiveSidecars(
+      [parent, { ...peer, updatedAt: now + 1 }],
+      now,
+    );
+    assert.ok(fresher);
+    assert.equal(fresher.conversationId, "peer");
+    assert.equal(fresher.operations.some((o) => o.id === "parent:main"), false);
   });
 });
 

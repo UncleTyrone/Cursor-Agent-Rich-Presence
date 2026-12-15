@@ -85,15 +85,11 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
   };
 }
 
-/** Unlinked workers usually appear within this window of a Task/subagent spawn. */
-export const ORPHAN_ADOPT_MS = 2 * 60 * 1000;
-
 /**
  * Worker tool hooks use a new conversation_id while subagentStart/Stop keep the
- * parent id. Merge the most recently active parent family:
- * - explicit children via parentConversationId (ignoring Cursor's self-ref)
- * - same-cwd orphan roots started near a Task/subagent spawn (workers often
- *   omit any parent link on preToolUse) — never absorb a peer Agent chat
+ * parent id. Merge the most recently active parent family via explicit
+ * `parentConversationId` links only (ignoring Cursor's self-ref on the parent).
+ * Never guess same-cwd "orphan" workers — that merges independent Agent chats.
  * Drop parent `kind:"subagent"` rows when real child sidecars exist.
  */
 export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number = Date.now()): AgentSidecar | null {
@@ -111,14 +107,6 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     s.parentConversationId === rootId &&
     s.conversationId !== rootId;
 
-  const spawning = (s: AgentSidecar): boolean =>
-    s.operations.some((o) => o.kind === "subagent" || o.tool === "Task");
-
-  const spawnTimes = (root: AgentSidecar): number[] =>
-    root.operations
-      .filter((o) => o.kind === "subagent" || o.tool === "Task")
-      .map((o) => o.since);
-
   const roots = sidecars.filter(isRoot);
   if (roots.length === 0) return null;
 
@@ -126,26 +114,9 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   let bestScore = -1;
   for (const root of roots) {
     const linked = sidecars.filter((s) => linkedChildOf(root.conversationId, s));
-    const spawns = spawnTimes(root);
-    const expectsWorkers = linked.length > 0 || spawns.length > 0;
-    const orphans = expectsWorkers
-      ? roots.filter((s) => {
-          if (s.conversationId === root.conversationId) return false;
-          if (!sameCwd(s.cwd, root.cwd)) return false;
-          if (s.startedAt <= root.startedAt) return false;
-          // A peer chat that itself delegates is never a worker orphan.
-          if (spawning(s)) return false;
-          // Unlinked workers appear near a Task/subagent spawn on the parent.
-          // Without a spawn timestamp (linked-only parent), do not guess.
-          return spawns.some(
-            (t) => s.startedAt >= t - 1000 && s.startedAt <= t + ORPHAN_ADOPT_MS,
-          );
-        })
-      : [];
-    const family = [root, ...linked, ...orphans];
+    const family = [root, ...linked];
     const score = Math.max(...family.map((s) => s.updatedAt));
-    // Prefer fresher activity; on a tie keep the larger family (parent+workers
-    // beats a lone worker root that shares the same updatedAt).
+    // Prefer fresher activity; on a tie keep the larger linked family.
     if (score > bestScore || (score === bestScore && family.length > best.length)) {
       bestScore = score;
       best = family;
@@ -185,12 +156,6 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt,
     operations: reapStaleSubagents([...ops.values()], now),
   };
-}
-
-function sameCwd(a: string | null, b: string | null): boolean {
-  if (!a || !b) return false;
-  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
-  return norm(a) === norm(b);
 }
 
 /** Background Tasks often never emit subagentStop — drop aged worker rows. */

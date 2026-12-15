@@ -118,16 +118,24 @@ function readStdin() {
   }
 }
 
+const SUBAGENT_STALE_MS = 5 * 60 * 1000;
+
 function applyPayload(payload) {
   const event = payload.hook_event_name;
   const conversationId = str(payload.conversation_id);
   if (!conversationId) return null;
 
   if (event === "sessionEnd") {
-    remove(conversationId);
-    return null;
+    return withSidecarLock(conversationId, () => {
+      remove(conversationId);
+      return null;
+    });
   }
 
+  return withSidecarLock(conversationId, () => applyPayloadLocked(payload, conversationId, event));
+}
+
+function applyPayloadLocked(payload, conversationId, event) {
   const previous = read(conversationId);
   const now = Date.now();
   const cwd =
@@ -146,7 +154,7 @@ function applyPayload(payload) {
     model,
     startedAt: previous?.startedAt ?? now,
     updatedAt: now,
-    operations: previous?.operations ? [...previous.operations] : [],
+    operations: reapStaleSubagents(previous?.operations ? [...previous.operations] : [], now),
   };
 
   if (event === "sessionStart") {
@@ -358,6 +366,42 @@ function sanitizeSubagentId(value) {
 function subagentOpId(conversationId, payload) {
   const sub = sanitizeSubagentId(payload.subagent_id);
   return sub ? `${conversationId}:sub:${sub}` : null;
+}
+
+function reapStaleSubagents(operations, now) {
+  return operations.filter((op) => {
+    if (op.kind !== "subagent") return true;
+    return now - op.since <= SUBAGENT_STALE_MS;
+  });
+}
+
+/** Exclusive lock so parallel hook processes do not lose subagentStart merges. */
+function withSidecarLock(conversationId, fn) {
+  const file = pathFor(conversationId);
+  if (!file) return fn();
+  const lockPath = `${file}.lock`;
+  const deadline = Date.now() + 400;
+  while (Date.now() < deadline) {
+    try {
+      writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+      try {
+        return fn();
+      } finally {
+        try {
+          rmSync(lockPath);
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      const spinUntil = Date.now() + 5;
+      while (Date.now() < spinUntil) {
+        /* brief wait for the other writer */
+      }
+    }
+  }
+  // Fail open — presence must not block the agent.
+  return fn();
 }
 
 /** Prefer type/target match; else drop the newest subagent. Never touches :main. */

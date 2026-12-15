@@ -4,6 +4,7 @@
  */
 
 import { basename, redactIfSecret, safeCommandFragment } from "../util/sanitize.js";
+import { reapStaleSubagents } from "./sidecar.js";
 import {
   type AgentOperation,
   type AgentSidecarLike,
@@ -71,7 +72,7 @@ export function applyHookEvent(
     model,
     startedAt: previous?.startedAt ?? now,
     updatedAt: now,
-    operations: previous?.operations ? [...previous.operations] : [],
+    operations: reapStaleSubagents(previous?.operations ? [...previous.operations] : [], now),
   };
 
   if (event === "sessionStart") {

@@ -68,15 +68,60 @@ export function readAgentSidecars(dir: string): AgentSidecar[] {
   return out;
 }
 
-export function sidecarToLive(sidecar: AgentSidecar): CursorAgentLiveState {
+export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): CursorAgentLiveState {
   return {
     conversationId: sidecar.conversationId,
     startedAt: sidecar.startedAt,
     model: sidecar.model,
     source: "hooks",
-    operations: sidecar.operations,
+    operations: reapStaleSubagents(sidecar.operations, now),
     updatedAt: sidecar.updatedAt,
   };
+}
+
+/**
+ * Worker tool hooks use a new conversation_id while subagentStart/Stop keep the
+ * parent id. Picking a single sidecar by updatedAt hides siblings — merge all
+ * live workspace sidecars so party size reflects real parallelism.
+ */
+export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number = Date.now()): AgentSidecar | null {
+  if (sidecars.length === 0) return null;
+  const sorted = [...sidecars].sort((a, b) => a.startedAt - b.startedAt);
+  const primary = sorted[0]!;
+  const ops = new Map<string, AgentOperation>();
+  let updatedAt = primary.updatedAt;
+  let model = primary.model;
+  for (const s of sorted) {
+    updatedAt = Math.max(updatedAt, s.updatedAt);
+    if (s.model) model = s.model;
+    for (const op of s.operations) {
+      ops.set(op.id, op);
+    }
+  }
+  return {
+    version: AGENT_SIDECAR_VERSION,
+    conversationId: primary.conversationId,
+    pid: primary.pid,
+    cwd: primary.cwd,
+    model,
+    startedAt: primary.startedAt,
+    updatedAt,
+    operations: reapStaleSubagents([...ops.values()], now),
+  };
+}
+
+/** Background Tasks often never emit subagentStop — drop aged worker rows. */
+export const SUBAGENT_STALE_MS = 5 * 60 * 1000;
+
+export function reapStaleSubagents(
+  operations: readonly AgentOperation[],
+  now: number,
+  ttlMs: number = SUBAGENT_STALE_MS,
+): AgentOperation[] {
+  return operations.filter((op) => {
+    if (op.kind !== "subagent") return true;
+    return now - op.since <= ttlMs;
+  });
 }
 
 export function isProcessAlive(pid: number): boolean {

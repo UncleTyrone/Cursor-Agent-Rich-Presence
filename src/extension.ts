@@ -78,8 +78,10 @@ class Runtime implements vscode.Disposable {
     this.idle = new IdleProvider(this.store, this.config, () => this.publish());
     this.terminal = new TerminalProvider(this.store, this.config);
     this.claudeSession = new ClaudeSessionProvider(this.store, this.config);
-    this.cursorAgentSession = new CursorAgentSessionProvider(this.store, this.config);
+    // Hooks first so cursorHooksInstalled reflects disk before the session
+    // watcher decides whether to start (failed uninstall + reload).
     this.cursorHooks = new CursorHooksInstaller(context, this.store, this.config);
+    this.cursorAgentSession = new CursorAgentSessionProvider(this.store, this.config);
 
     const git = new GitProvider(this.store);
     this.cursorAi = new CursorAiProvider(this.store, this.config, git.onDidChangeHead);

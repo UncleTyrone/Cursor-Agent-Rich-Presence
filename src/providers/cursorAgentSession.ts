@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
+import * as path from "node:path";
 import type { Config } from "../config.js";
 import type { Store } from "../state.js";
+import { hooksLiveEnabled } from "../agent/hooksLive.js";
 import {
   agentSessionsDir,
   isAgentSidecarLive,
@@ -15,6 +17,10 @@ import { log } from "../log.js";
 /**
  * Watches Cursor Agent sidecars written by the observe-only hooks bridge.
  * Mirrors ClaudeSessionProvider: read-only, workspace-scoped, pid-reaped.
+ *
+ * Sidecars are only authoritative while hooks are installed (`cursorAgentHooks`).
+ * Disabling hooks must clear live state and leftover session files so Discord
+ * does not keep showing stale Agent ops (and so the edit heuristic can resume).
  */
 
 const DEBOUNCE_MS = 250;
@@ -41,18 +47,21 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   }
 
   updateConfig(config: Config): void {
-    const was = this.config.detectCursorAi;
+    const wasActive = hooksLiveEnabled(this.config);
     this.config = config;
-    if (was && !config.detectCursorAi) {
+    const nowActive = hooksLiveEnabled(config);
+    if (wasActive && !nowActive) {
       this.stop();
+      this.clearSidecarFiles();
       this.store.patch({ cursorAgentLive: null });
-    } else if (!was && config.detectCursorAi) {
+      this.store.flush();
+    } else if (!wasActive && nowActive) {
       this.start();
     }
   }
 
   private start(): void {
-    if (!this.config.detectCursorAi || this.watcher) return;
+    if (!hooksLiveEnabled(this.config) || this.watcher) return;
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       this.watcher = fs.watch(this.dir, () => this.refresh());
@@ -77,7 +86,13 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   }
 
   private scan(): void {
-    if (!this.config.detectCursorAi) return;
+    if (!hooksLiveEnabled(this.config)) {
+      if (this.store.current.cursorAgentLive !== null) {
+        this.store.patch({ cursorAgentLive: null });
+        this.store.flush();
+      }
+      return;
+    }
 
     const folder = this.workspacePath();
     const now = Date.now();
@@ -92,6 +107,24 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
 
     this.store.patch({ cursorAgentLive: best ? sidecarToLive(best) : null });
     this.store.flush();
+  }
+
+  /** Drop leftover sidecars so a later scan cannot revive stale Agent presence. */
+  private clearSidecarFiles(): void {
+    let names: string[];
+    try {
+      names = fs.readdirSync(this.dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      try {
+        fs.unlinkSync(path.join(this.dir, name));
+      } catch {
+        // best-effort
+      }
+    }
   }
 
   private workspacePath(): string | undefined {

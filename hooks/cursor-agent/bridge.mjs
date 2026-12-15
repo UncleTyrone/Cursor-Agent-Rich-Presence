@@ -164,8 +164,9 @@ function applyPayload(payload) {
       model,
       category: "thinking",
     };
-    const subs = base.operations.filter((o) => o.kind === "subagent");
-    return write(conversationId, { ...base, operations: [...subs, op] });
+    // Turn ended: clear tools and subagents. Orphans whose subagentStop never
+    // matched an id must not linger / inflate party size forever.
+    return write(conversationId, { ...base, operations: [op] });
   }
 
   if (

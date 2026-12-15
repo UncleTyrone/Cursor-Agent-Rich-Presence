@@ -138,7 +138,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.target, "b.ts");
   });
 
-  it("clears main tool ops on stop while keeping subagents", () => {
+  it("clears main tools and subagents on stop", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -166,9 +166,9 @@ describe("applyHookEvent", () => {
     assert.ok(state && state !== "delete");
     state = applyHookEvent(state, { ...base, hook_event_name: "stop" }, 4);
     assert.ok(state && state !== "delete");
-    assert.equal(state.operations.length, 2);
-    assert.ok(state.operations.some((o) => o.kind === "subagent" && o.target === "explore"));
-    assert.ok(state.operations.some((o) => o.phase === "thinking" && o.id === "c1:main"));
+    assert.equal(state.operations.length, 1);
+    assert.equal(state.operations[0]!.phase, "thinking");
+    assert.equal(state.operations[0]!.id, "c1:main");
   });
 
   it("does not force thinking on afterAgentThought", () => {

@@ -96,10 +96,10 @@ export function applyHookEvent(
       model,
       category: "thinking",
     };
-    // Drop finished main-agent tool ops (including any legacy gen-scoped ids).
-    // Keep live subagents — they are independent concurrent work.
-    const subs = base.operations.filter((o) => o.kind === "subagent");
-    return { ...base, operations: [...subs, thinking] };
+    // Turn ended: drop main tools and any subagents. Orphaned Task rows whose
+    // subagentStop never carried an id must not survive forever (and must not
+    // keep refreshing updatedAt via later stop/preToolUse cycles).
+    return { ...base, operations: [thinking] };
   }
 
   if (

@@ -128,7 +128,9 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       : [];
     const family = [root, ...linked, ...orphans];
     const score = Math.max(...family.map((s) => s.updatedAt));
-    if (score >= bestScore) {
+    // Prefer fresher activity; on a tie keep the larger family (parent+workers
+    // beats a lone worker root that shares the same updatedAt).
+    if (score > bestScore || (score === bestScore && family.length > best.length)) {
       bestScore = score;
       best = family;
     }

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, after } from "node:test";
-import { applyPayload } from "./bridge.mjs";
+import { applyPayload, isPermissionEvent, sanitizeSubagentId } from "./bridge.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "c2d-agent-"));
 process.env.CURSOR2DISCORD_STATE_DIR = dir;
@@ -85,10 +85,79 @@ describe("cursor agent bridge", () => {
     assert.equal(raw.operations[0].target, null);
   });
 
+  it("does not treat afterAgentThought as thinking", () => {
+    applyPayload({
+      hook_event_name: "sessionStart",
+      conversation_id: "conv4",
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "preToolUse",
+      conversation_id: "conv4",
+      tool_name: "Shell",
+      tool_input: { command: "npm test" },
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "afterAgentThought",
+      conversation_id: "conv4",
+      cwd: "/w",
+    });
+    const raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv4.json"), "utf8"));
+    assert.equal(raw.operations[0].tool, "Shell");
+    assert.equal(raw.operations[0].phase, "running");
+  });
+
+  it("subagentStop without id leaves main alone; sanitizes ids", () => {
+    assert.equal(sanitizeSubagentId("s1\n"), "s1");
+    applyPayload({
+      hook_event_name: "sessionStart",
+      conversation_id: "conv5",
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "preToolUse",
+      conversation_id: "conv5",
+      tool_name: "Read",
+      tool_input: { file_path: "/w/a.ts" },
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "subagentStart",
+      conversation_id: "conv5",
+      subagent_id: "worker\n",
+      subagent_type: "explore",
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "subagentStop",
+      conversation_id: "conv5",
+      cwd: "/w",
+    });
+    let raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv5.json"), "utf8"));
+    assert.equal(raw.operations.length, 2);
+    applyPayload({
+      hook_event_name: "subagentStop",
+      conversation_id: "conv5",
+      subagent_id: "worker",
+      cwd: "/w",
+    });
+    raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv5.json"), "utf8"));
+    assert.equal(raw.operations.length, 1);
+    assert.equal(raw.operations[0].id, "conv5:main");
+  });
+
+  it("classifies permission events", () => {
+    assert.equal(isPermissionEvent("preToolUse"), true);
+    assert.equal(isPermissionEvent("beforeShellExecution"), true);
+    assert.equal(isPermissionEvent("postToolUse"), false);
+    assert.equal(isPermissionEvent("stop"), false);
+  });
+
   it("removes the sidecar on sessionEnd", () => {
-    applyPayload({ hook_event_name: "sessionEnd", conversation_id: "conv1" });
-    applyPayload({ hook_event_name: "sessionEnd", conversation_id: "conv2" });
-    applyPayload({ hook_event_name: "sessionEnd", conversation_id: "conv3" });
+    for (const id of ["conv1", "conv2", "conv3", "conv4", "conv5"]) {
+      applyPayload({ hook_event_name: "sessionEnd", conversation_id: id });
+    }
     let missing = false;
     try {
       readFileSync(join(dir, "agent-sessions", "conv1.json"));

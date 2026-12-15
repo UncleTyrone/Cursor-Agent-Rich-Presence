@@ -26,4 +26,9 @@ describe("belongsTo", () => {
     assert.equal(belongsTo(null, "/work/app"), false);
     assert.equal(belongsTo(undefined, "/work/app"), false);
   });
+
+  it("matches case-insensitively on Windows", { skip: process.platform !== "win32" }, () => {
+    assert.equal(belongsTo("D:\\Work\\App\\src", "d:\\work\\app"), true);
+    assert.equal(belongsTo("D:\\Work\\App2", "d:\\work\\app"), false);
+  });
 });

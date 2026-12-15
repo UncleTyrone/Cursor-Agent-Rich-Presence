@@ -77,7 +77,13 @@ export function applyHookEvent(
     return { ...base, startedAt: now, operations: [], model };
   }
 
-  if (event === "stop" || event === "afterAgentThought") {
+  // afterAgentThought means a thought *finished* — not that the agent is idle.
+  // Only `stop` (turn ended) switches the card to thinking.
+  if (event === "afterAgentThought") {
+    return base;
+  }
+
+  if (event === "stop") {
     const thinking: AgentOperation = {
       id: `${conversationId}:main`,
       parentId: null,
@@ -134,7 +140,9 @@ export function applyHookEvent(
   }
 
   if (event === "subagentStop") {
-    const id = opId(conversationId, payload, str(payload.subagent_type) ?? "Task");
+    // Never fall back to `:main` — missing subagent_id would wipe the parent op.
+    const id = subagentOpId(conversationId, payload);
+    if (!id) return base;
     return { ...base, operations: base.operations.filter((o) => o.id !== id) };
   }
 
@@ -159,7 +167,7 @@ function operationFromStart(
   const isSub =
     event === "subagentStart" ||
     payload.is_parallel_worker === true ||
-    Boolean(payload.subagent_id);
+    sanitizeSubagentId(payload.subagent_id) !== null;
 
   return {
     id: opId(conversationId, payload, resolvedTool),
@@ -229,13 +237,26 @@ function coerceInput(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
+/** Strip control characters Cursor has emitted inside subagent ids. */
+export function sanitizeSubagentId(value: unknown): string | null {
+  if (typeof value !== "string" || value.length === 0) return null;
+  const cleaned = value.replace(/[\r\n\0]/g, "").trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function subagentOpId(conversationId: string, payload: HookPayload): string | null {
+  const sub = sanitizeSubagentId(payload.subagent_id);
+  return sub ? `${conversationId}:sub:${sub}` : null;
+}
+
 /**
  * Main-agent tools share one stable id so sequential tools replace each other.
  * `generation_id` must not appear in the id — it would stack finished tools as
- * fake parallel ops. Subagents keep distinct ids via `subagent_id`.
+ * fake parallel ops. Subagents keep distinct ids via sanitized `subagent_id`.
  */
 function opId(conversationId: string, payload: HookPayload, tool: string | null): string {
-  if (payload.subagent_id) return `${conversationId}:sub:${payload.subagent_id}`;
+  const sub = subagentOpId(conversationId, payload);
+  if (sub) return sub;
   void tool;
   return `${conversationId}:main`;
 }

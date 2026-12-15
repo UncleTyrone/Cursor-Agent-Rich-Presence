@@ -171,6 +171,68 @@ describe("applyHookEvent", () => {
     assert.ok(state.operations.some((o) => o.phase === "thinking" && o.id === "c1:main"));
   });
 
+  it("does not force thinking on afterAgentThought", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Shell",
+        tool_input: { command: "npm test" },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 3);
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.tool, "Shell");
+    assert.equal(state.operations[0]!.phase, "running");
+  });
+
+  it("subagentStop without subagent_id does not remove the main op", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Read",
+        tool_input: { file_path: "/w/a.ts" },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "subagentStart",
+        subagent_id: "s1\n",
+        subagent_type: "explore",
+      },
+      3,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations.some((o) => o.id === "c1:sub:s1"), true);
+
+    const before = applyHookEvent(state, { ...base, hook_event_name: "subagentStop" }, 4);
+    assert.ok(before && before !== "delete");
+    assert.equal(before.operations.length, 2);
+    assert.ok(before.operations.some((o) => o.id === "c1:main"));
+
+    state = applyHookEvent(
+      before,
+      { ...base, hook_event_name: "subagentStop", subagent_id: "s1" },
+      5,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations.length, 1);
+    assert.equal(state.operations[0]!.id, "c1:main");
+  });
+
   it("redacts credential-shaped file basenames", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");

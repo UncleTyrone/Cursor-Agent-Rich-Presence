@@ -3,8 +3,13 @@
  * Observe-only Cursor Agent bridge for cursor2discord.
  *
  * Reads hook JSON from stdin, merges a sanitized sidecar under
- * ~/.cursor/cursor2discord/agent-sessions/ (or CURSOR2DISCORD_STATE_DIR),
- * prints nothing, always exits 0. Never blocks or modifies tool input.
+ * ~/.cursor/cursor2discord/agent-sessions/ (or CURSOR2DISCORD_STATE_DIR).
+ * Never blocks or modifies tool input.
+ *
+ * Permission hooks (preToolUse, beforeShell*, beforeMCP*, beforeReadFile,
+ * subagentStart) must print `{"permission":"allow"}` — empty stdout + exit 0
+ * is treated as invalid JSON and Cursor blocks the action. On hard failure,
+ * exit non-zero so Cursor fail-opens.
  *
  * Liveness: do not stamp process.ppid — Cursor's hook parent is the IDE or a
  * short-lived shell, not a session process. Sidecars use pid:null and the
@@ -48,21 +53,53 @@ const VERBS = {
 
 if (argv[1] && import.meta.url === pathToFileURL(argv[1]).href) main();
 
-export { applyPayload, targetOf, categoryFor, redactIfSecret };
+export {
+  applyPayload,
+  targetOf,
+  categoryFor,
+  redactIfSecret,
+  isPermissionEvent,
+  sanitizeSubagentId,
+};
 
-function main() {
-  try {
-    const payload = readStdin();
-    if (!payload) return exitOk();
-    applyPayload(payload);
-  } catch {
-    // Silent: never break the agent loop.
-  }
-  exitOk();
+const PERMISSION_EVENTS = new Set([
+  "preToolUse",
+  "beforeShellExecution",
+  "beforeMCPExecution",
+  "beforeReadFile",
+  "subagentStart",
+]);
+
+function isPermissionEvent(event) {
+  return typeof event === "string" && PERMISSION_EVENTS.has(event);
 }
 
-function exitOk() {
-  process.exit(0);
+function main() {
+  let event = null;
+  try {
+    const payload = readStdin();
+    if (!payload) return finish(null, false);
+    event = payload.hook_event_name ?? null;
+    applyPayload(payload);
+    finish(event, true);
+  } catch {
+    finish(event, false);
+  }
+}
+
+/**
+ * Permission hooks: allow JSON + exit 0 on success; exit 1 (fail-open) on error.
+ * Observational hooks: exit 0 on success; exit 1 on error (also fail-open).
+ */
+function finish(event, ok) {
+  if (isPermissionEvent(event)) {
+    if (ok) {
+      process.stdout.write(`${JSON.stringify({ permission: "allow" })}\n`);
+      process.exit(0);
+    }
+    process.exit(1);
+  }
+  process.exit(ok ? 0 : 1);
 }
 
 function readStdin() {
@@ -109,7 +146,12 @@ function applyPayload(payload) {
     return write(conversationId, { ...base, startedAt: now, operations: [] });
   }
 
-  if (event === "stop" || event === "afterAgentThought") {
+  // Thought finished ≠ turn idle. Only `stop` switches to thinking.
+  if (event === "afterAgentThought") {
+    return write(conversationId, base);
+  }
+
+  if (event === "stop") {
     const op = {
       id: `${conversationId}:main`,
       parentId: null,
@@ -154,7 +196,8 @@ function applyPayload(payload) {
   }
 
   if (event === "subagentStop") {
-    const id = opId(conversationId, payload, str(payload.subagent_type) ?? "Task");
+    const id = subagentOpId(conversationId, payload);
+    if (!id) return write(conversationId, base);
     return write(conversationId, {
       ...base,
       operations: base.operations.filter((o) => o.id !== id),
@@ -174,7 +217,9 @@ function startOp(payload, conversationId, model, now) {
   if (!tool) return null;
 
   const isSub =
-    event === "subagentStart" || payload.is_parallel_worker === true || Boolean(payload.subagent_id);
+    event === "subagentStart" ||
+    payload.is_parallel_worker === true ||
+    sanitizeSubagentId(payload.subagent_id) !== null;
 
   return {
     id: opId(conversationId, payload, tool),
@@ -271,9 +316,21 @@ function coerceInput(value) {
   return null;
 }
 
+function sanitizeSubagentId(value) {
+  if (typeof value !== "string" || value.length === 0) return null;
+  const cleaned = value.replace(/[\r\n\0]/g, "").trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function subagentOpId(conversationId, payload) {
+  const sub = sanitizeSubagentId(payload.subagent_id);
+  return sub ? `${conversationId}:sub:${sub}` : null;
+}
+
 /** Main tools share one id; never key by generation_id (stacks finished tools). */
 function opId(conversationId, payload, _tool) {
-  if (payload.subagent_id) return `${conversationId}:sub:${payload.subagent_id}`;
+  const sub = subagentOpId(conversationId, payload);
+  if (sub) return sub;
   return `${conversationId}:main`;
 }
 

@@ -32,12 +32,17 @@ interface HookPayload {
   readonly is_parallel_worker?: boolean;
 }
 
-/** Apply one hook event to a sidecar. Returns null for SessionEnd (caller deletes). */
+/**
+ * Apply one hook event to a sidecar. Returns `"delete"` for sessionEnd.
+ *
+ * `pid` defaults to null: Cursor's hook parent is not a stable session process
+ * (unlike Claude Code), so liveness is based on `updatedAt` staleness instead.
+ */
 export function applyHookEvent(
   previous: AgentSidecarLike | null,
   payload: HookPayload,
   now: number = Date.now(),
-  pid: number | null = typeof process.ppid === "number" ? process.ppid : null,
+  pid: number | null = null,
 ): AgentSidecarLike | "delete" | null {
   const event = payload.hook_event_name;
   if (!event) return null;
@@ -58,7 +63,9 @@ export function applyHookEvent(
   const base: AgentSidecarLike = {
     version: 1,
     conversationId,
-    pid: pid ?? previous?.pid ?? null,
+    // Never inherit a stale/wrong pid from a previous buggy write; only keep an
+    // explicitly passed pid (tests) or leave null for updatedAt-based liveness.
+    pid: pid ?? null,
     cwd,
     model,
     startedAt: previous?.startedAt ?? now,
@@ -83,7 +90,10 @@ export function applyHookEvent(
       model,
       category: "thinking",
     };
-    return { ...base, operations: upsertOp(base.operations, thinking) };
+    // Drop finished main-agent tool ops (including any legacy gen-scoped ids).
+    // Keep live subagents — they are independent concurrent work.
+    const subs = base.operations.filter((o) => o.kind === "subagent");
+    return { ...base, operations: [...subs, thinking] };
   }
 
   if (
@@ -95,7 +105,13 @@ export function applyHookEvent(
   ) {
     const op = operationFromStart(payload, conversationId, model, now);
     if (!op) return base;
-    return { ...base, operations: upsertOp(base.operations, op) };
+    // A new main-agent tool replaces the previous main op (stable id).
+    // Subagents upsert by their own id and can run in parallel.
+    let ops = base.operations;
+    if (op.kind === "main") {
+      ops = ops.filter((o) => o.kind === "subagent");
+    }
+    return { ...base, operations: upsertOp(ops, op) };
   }
 
   if (
@@ -213,9 +229,14 @@ function coerceInput(value: unknown): Record<string, unknown> | null {
   return null;
 }
 
+/**
+ * Main-agent tools share one stable id so sequential tools replace each other.
+ * `generation_id` must not appear in the id — it would stack finished tools as
+ * fake parallel ops. Subagents keep distinct ids via `subagent_id`.
+ */
 function opId(conversationId: string, payload: HookPayload, tool: string | null): string {
   if (payload.subagent_id) return `${conversationId}:sub:${payload.subagent_id}`;
-  if (payload.generation_id && tool) return `${conversationId}:${payload.generation_id}:${tool}`;
+  void tool;
   return `${conversationId}:main`;
 }
 

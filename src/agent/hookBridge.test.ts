@@ -5,12 +5,12 @@ import { applyHookEvent } from "./hookBridge.js";
 const base = { conversation_id: "c1", model: "gpt-test" };
 
 describe("applyHookEvent", () => {
-  it("starts a session with no operations", () => {
-    const out = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1000, 42);
+  it("starts a session with no operations and no pid by default", () => {
+    const out = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1000);
     assert.ok(out && out !== "delete");
     assert.equal(out.conversationId, "c1");
     assert.equal(out.operations.length, 0);
-    assert.equal(out.pid, 42);
+    assert.equal(out.pid, null);
   });
 
   it("records a shell command safely", () => {
@@ -69,7 +69,7 @@ describe("applyHookEvent", () => {
   });
 
   it("tracks parallel subagents", () => {
-    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
       state,
@@ -81,7 +81,6 @@ describe("applyHookEvent", () => {
         is_parallel_worker: true,
       },
       2,
-      1,
     );
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -94,15 +93,103 @@ describe("applyHookEvent", () => {
         is_parallel_worker: true,
       },
       3,
-      1,
     );
     assert.ok(state && state !== "delete");
     assert.equal(state.operations.length, 2);
     assert.ok(state.operations.every((o) => o.kind === "subagent"));
   });
 
+  it("replaces sequential main tools instead of stacking generation_id ops", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        generation_id: "g1",
+        tool_name: "Read",
+        tool_input: { file_path: "/w/a.ts" },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      { ...base, hook_event_name: "postToolUse", generation_id: "g1", tool_name: "Read" },
+      3,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        generation_id: "g2",
+        tool_name: "Write",
+        tool_input: { file_path: "/w/b.ts" },
+      },
+      4,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations.length, 1);
+    assert.equal(state.operations[0]!.id, "c1:main");
+    assert.equal(state.operations[0]!.tool, "Write");
+    assert.equal(state.operations[0]!.target, "b.ts");
+  });
+
+  it("clears main tool ops on stop while keeping subagents", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        generation_id: "g1",
+        tool_name: "Shell",
+        tool_input: { command: "npm test" },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "subagentStart",
+        subagent_id: "s1",
+        subagent_type: "explore",
+      },
+      3,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(state, { ...base, hook_event_name: "stop" }, 4);
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations.length, 2);
+    assert.ok(state.operations.some((o) => o.kind === "subagent" && o.target === "explore"));
+    assert.ok(state.operations.some((o) => o.phase === "thinking" && o.id === "c1:main"));
+  });
+
+  it("redacts credential-shaped file basenames", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Read",
+        tool_input: { file_path: "/w/secrets/api_key.txt" },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.target, null);
+  });
+
   it("deletes on sessionEnd", () => {
-    const state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
+    const state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     assert.equal(applyHookEvent(state, { ...base, hook_event_name: "sessionEnd" }), "delete");
   });

@@ -5,6 +5,10 @@
  * Reads hook JSON from stdin, merges a sanitized sidecar under
  * ~/.cursor/cursor2discord/agent-sessions/ (or CURSOR2DISCORD_STATE_DIR),
  * prints nothing, always exits 0. Never blocks or modifies tool input.
+ *
+ * Liveness: do not stamp process.ppid — Cursor's hook parent is the IDE or a
+ * short-lived shell, not a session process. Sidecars use pid:null and the
+ * extension reaps by updatedAt staleness.
  */
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -14,6 +18,8 @@ import { argv } from "node:process";
 import { pathToFileURL } from "node:url";
 
 const SIDECAR_VERSION = 1;
+const SECRETISH =
+  /(api[_-]?key|token|secret|password|passwd|authorization|bearer|sk-[a-z0-9]|AKIA[0-9A-Z])/i;
 
 function stateRoot() {
   if (process.env.CURSOR2DISCORD_STATE_DIR) return process.env.CURSOR2DISCORD_STATE_DIR;
@@ -42,7 +48,7 @@ const VERBS = {
 
 if (argv[1] && import.meta.url === pathToFileURL(argv[1]).href) main();
 
-export { applyPayload, targetOf, categoryFor };
+export { applyPayload, targetOf, categoryFor, redactIfSecret };
 
 function main() {
   try {
@@ -90,7 +96,8 @@ function applyPayload(payload) {
   const base = {
     version: SIDECAR_VERSION,
     conversationId,
-    pid: typeof process.ppid === "number" ? process.ppid : (previous?.pid ?? null),
+    // Never process.ppid — Cursor hook parents are not the agent session.
+    pid: null,
     cwd,
     model,
     startedAt: previous?.startedAt ?? now,
@@ -115,7 +122,8 @@ function applyPayload(payload) {
       model,
       category: "thinking",
     };
-    return write(conversationId, { ...base, operations: upsert(base.operations, op) });
+    const subs = base.operations.filter((o) => o.kind === "subagent");
+    return write(conversationId, { ...base, operations: [...subs, op] });
   }
 
   if (
@@ -127,7 +135,11 @@ function applyPayload(payload) {
   ) {
     const op = startOp(payload, conversationId, model, now);
     if (!op) return write(conversationId, base);
-    return write(conversationId, { ...base, operations: upsert(base.operations, op) });
+    let ops = base.operations;
+    if (op.kind === "main") {
+      ops = ops.filter((o) => o.kind === "subagent");
+    }
+    return write(conversationId, { ...base, operations: upsert(ops, op) });
   }
 
   if (event === "postToolUseFailure") {
@@ -187,17 +199,17 @@ function targetOf(payload, tool) {
 
   const file =
     str(payload.file_path) ?? str(input?.file_path) ?? str(input?.notebook_path) ?? str(input?.path);
-  if (file) return basename(file);
+  if (file) return redactIfSecret(basename(file));
 
   if (tool === "Task" || payload.hook_event_name === "subagentStart") {
-    return str(payload.subagent_type) ?? str(input?.subagent_type);
+    return redactIfSecret(str(payload.subagent_type) ?? str(input?.subagent_type));
   }
 
-  if (String(tool).startsWith("MCP:")) return String(tool).slice(4);
+  if (String(tool).startsWith("MCP:")) return redactIfSecret(String(tool).slice(4));
 
   if (tool === "Grep" || tool === "Glob") {
     const scope = str(input?.path);
-    return scope ? basename(scope) : null;
+    return scope ? redactIfSecret(basename(scope)) : null;
   }
 
   if (tool === "WebFetch") {
@@ -211,6 +223,11 @@ function targetOf(payload, tool) {
   }
 
   return null;
+}
+
+function redactIfSecret(value) {
+  if (!value) return null;
+  return SECRETISH.test(value) ? null : value;
 }
 
 function categoryFor(tool, event) {
@@ -254,9 +271,9 @@ function coerceInput(value) {
   return null;
 }
 
-function opId(conversationId, payload, tool) {
+/** Main tools share one id; never key by generation_id (stacks finished tools). */
+function opId(conversationId, payload, _tool) {
   if (payload.subagent_id) return `${conversationId}:sub:${payload.subagent_id}`;
-  if (payload.generation_id && tool) return `${conversationId}:${payload.generation_id}:${tool}`;
   return `${conversationId}:main`;
 }
 

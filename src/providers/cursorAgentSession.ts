@@ -85,7 +85,8 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
 
     for (const sidecar of readAgentSidecars(this.dir)) {
       if (!isAgentSidecarLive(sidecar, now)) continue;
-      if (folder && sidecar.cwd && !belongsTo(sidecar.cwd, folder)) continue;
+      // Match ClaudeSessionProvider: missing cwd is not "every workspace".
+      if (folder && !belongsTo(sidecar.cwd, folder)) continue;
       if (!best || sidecar.updatedAt > best.updatedAt) best = sidecar;
     }
 
@@ -113,7 +114,7 @@ export function readLiveFromDir(dir: string, now: number = Date.now(), folder?: 
   let best = undefined as ReturnType<typeof readAgentSidecars>[number] | undefined;
   for (const sidecar of readAgentSidecars(dir)) {
     if (!isAgentSidecarLive(sidecar, now)) continue;
-    if (folder && sidecar.cwd && !belongsTo(sidecar.cwd, folder)) continue;
+    if (folder && !belongsTo(sidecar.cwd, folder)) continue;
     if (!best || sidecar.updatedAt > best.updatedAt) best = sidecar;
   }
   return best ? sidecarToLive(best) : null;

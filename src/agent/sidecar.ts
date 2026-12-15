@@ -88,9 +88,16 @@ export function isProcessAlive(pid: number): boolean {
   }
 }
 
-const STALE_MS = 6 * 60 * 60 * 1000;
+/**
+ * Cursor hook parents are not a stable session process, so sidecars usually
+ * carry `pid: null` and liveness is `updatedAt`-based. If a pid is present
+ * (tests / future writers), require it to be alive *and* not stale — a live
+ * IDE pid must not keep a finished conversation visible forever.
+ */
+const STALE_MS = 30 * 60 * 1000;
 
 export function isAgentSidecarLive(sidecar: AgentSidecar, now: number): boolean {
+  if (now - sidecar.updatedAt > STALE_MS) return false;
   if (typeof sidecar.pid === "number") return isProcessAlive(sidecar.pid);
-  return now - sidecar.updatedAt <= STALE_MS;
+  return true;
 }

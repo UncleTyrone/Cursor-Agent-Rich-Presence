@@ -66,6 +66,7 @@ describe("targetOf", () => {
   const cases = [
     ["Edit", { file_path: "/w/src/build.ts" }, "build.ts"],
     ["Write", { file_path: "/w/.env" }, ".env"],
+    ["Write", { file_path: "/w/api_key.txt" }, null],
     ["NotebookEdit", { notebook_path: "/w/a.ipynb" }, "a.ipynb"],
     ["Bash", { command: "npm run build -- --watch" }, "npm run"],
     ["Bash", { command: "git commit -m 'x'" }, "git commit"],

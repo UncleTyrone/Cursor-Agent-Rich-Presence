@@ -99,6 +99,38 @@ describe("applyHookEvent", () => {
     assert.ok(state.operations.every((o) => o.kind === "subagent"));
   });
 
+  it("does not overwrite :main as a subagent without subagent_id", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Read",
+        tool_input: { file_path: "/w/a.ts" },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Shell",
+        tool_input: { command: "npm test" },
+        is_parallel_worker: true,
+      },
+      3,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations.length, 1);
+    assert.equal(state.operations[0]!.id, "c1:main");
+    assert.equal(state.operations[0]!.kind, "main");
+    assert.equal(state.operations[0]!.tool, "Shell");
+  });
+
   it("replaces sequential main tools instead of stacking generation_id ops", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");

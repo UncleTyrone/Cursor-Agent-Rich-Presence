@@ -192,7 +192,7 @@ function targetOf(toolInput, tool) {
   if (!toolInput || typeof toolInput !== "object") return null;
 
   const path = str(toolInput.file_path) ?? str(toolInput.notebook_path);
-  if (path) return basename(path);
+  if (path) return redactIfSecret(basename(path));
 
   if (tool === "Bash" || tool === "Shell") return bashTarget(str(toolInput.command));
 
@@ -200,11 +200,11 @@ function targetOf(toolInput, tool) {
   // is the user's own text and can trivially contain a secret being hunted.
   if (tool === "Grep" || tool === "Glob") {
     const scope = str(toolInput.path);
-    return scope ? basename(scope) : null;
+    return scope ? redactIfSecret(basename(scope)) : null;
   }
 
   // The subagent's type is one of a fixed set of names; its prompt is not.
-  if (tool === "Task") return str(toolInput.subagent_type);
+  if (tool === "Task") return redactIfSecret(str(toolInput.subagent_type));
 
   // Host only — a URL path or query string carries tokens often enough.
   if (tool === "WebFetch") {
@@ -224,6 +224,11 @@ function targetOf(toolInput, tool) {
 
 function basename(value) {
   return value.split(/[\\/]/).pop() || null;
+}
+
+function redactIfSecret(value) {
+  if (!value) return null;
+  return SECRETISH.test(value) ? null : value;
 }
 
 /**

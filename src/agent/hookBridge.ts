@@ -164,10 +164,10 @@ function operationFromStart(
 
   const resolvedTool = tool ?? "Read";
   const target = targetFromPayload(payload, resolvedTool);
-  const isSub =
-    event === "subagentStart" ||
-    payload.is_parallel_worker === true ||
-    sanitizeSubagentId(payload.subagent_id) !== null;
+  // Only mark subagent when we have a distinct sanitized id — otherwise
+  // is_parallel_worker / bare subagentStart would write kind:subagent at :main
+  // and overwrite the real main tool row.
+  const isSub = sanitizeSubagentId(payload.subagent_id) !== null;
 
   return {
     id: opId(conversationId, payload, resolvedTool),

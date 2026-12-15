@@ -224,10 +224,9 @@ function startOp(payload, conversationId, model, now) {
   if (!tool && event === "beforeReadFile") tool = "Read";
   if (!tool) return null;
 
-  const isSub =
-    event === "subagentStart" ||
-    payload.is_parallel_worker === true ||
-    sanitizeSubagentId(payload.subagent_id) !== null;
+  // Only mark subagent when we have a distinct sanitized id — otherwise a
+  // parallel worker without subagent_id would overwrite :main as kind:subagent.
+  const isSub = sanitizeSubagentId(payload.subagent_id) !== null;
 
   return {
     id: opId(conversationId, payload, tool),

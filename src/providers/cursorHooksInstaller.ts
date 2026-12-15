@@ -46,15 +46,15 @@ export class CursorHooksInstaller implements vscode.Disposable {
 
   apply(): void {
     try {
-      this.ensureBridgeCopy();
+      const enabled = this.config.cursorAgentHooks && this.config.detectCursorAi;
+      // Uninstall must not depend on copying the bridge — a copy failure would
+      // abort reconcile and leave our hooks installed while the session provider
+      // already cleared live (setting-driven).
+      if (enabled) this.ensureBridgeCopy();
       const hooksPath = hooksJsonPath();
       // Corrupt/unreadable hooks.json must throw — never treat as empty and wipe.
       const existing = readHooksFile(hooksPath);
-      const next = reconcileHooksJson(
-        existing,
-        installedBridgePath(),
-        this.config.cursorAgentHooks && this.config.detectCursorAi,
-      );
+      const next = reconcileHooksJson(existing, installedBridgePath(), enabled);
       writeHooks(hooksPath, next);
       this.store.patch({ cursorHooksInstalled: hasOurHooks(next) });
       log.info(

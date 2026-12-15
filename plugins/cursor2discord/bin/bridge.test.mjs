@@ -71,6 +71,7 @@ describe("targetOf", () => {
     ["Bash", { command: "git commit -m 'x'" }, "git commit"],
     ["Bash", { command: "ls" }, "ls"],
     ["Bash", { command: "/usr/local/bin/node script.mjs" }, "node"],
+    ["Shell", { command: "npm run test" }, "npm run"],
     ["Grep", { pattern: "sk-live-abc", path: "/w/src" }, "src"],
     ["Glob", { pattern: "**/*.ts" }, null],
     ["Task", { subagent_type: "reviewer", prompt: "secret plan" }, "reviewer"],

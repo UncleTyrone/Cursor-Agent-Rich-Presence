@@ -149,9 +149,9 @@ export const scenarios: Scenario[] = [
             operations: [agentOp({ category: "shell" })],
           }),
         },
-        // Session still active but no visible ops → template falls back.
+        // No visible ops → do not monopolize presence; fall through to editing.
         expect: "non-null",
-        expectDetails: "Cursor Agent",
+        expectDetails: "Editing build.ts",
       },
     ],
   },

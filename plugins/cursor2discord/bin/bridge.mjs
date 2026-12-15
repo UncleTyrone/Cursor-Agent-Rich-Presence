@@ -194,7 +194,7 @@ function targetOf(toolInput, tool) {
   const path = str(toolInput.file_path) ?? str(toolInput.notebook_path);
   if (path) return basename(path);
 
-  if (tool === "Bash") return bashTarget(str(toolInput.command));
+  if (tool === "Bash" || tool === "Shell") return bashTarget(str(toolInput.command));
 
   // Grep and Glob: where it looked, never what it looked for. A search pattern
   // is the user's own text and can trivially contain a secret being hunted.

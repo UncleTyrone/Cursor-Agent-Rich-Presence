@@ -64,7 +64,16 @@ export class CursorHooksInstaller implements vscode.Disposable {
       );
     } catch (error) {
       log.warn(`hooks install failed: ${String(error)}`);
-      this.store.patch({ cursorHooksInstalled: false });
+      // Never force false on a write/copy failure — hooks.json may still
+      // contain our entries from a prior install, and flipping the flag would
+      // let the edit heuristic fight live sidecars.
+      let installed = this.store.current.cursorHooksInstalled;
+      try {
+        installed = hasOurHooks(readHooksFile(hooksJsonPath()));
+      } catch {
+        // Unreadable: keep the previous store value.
+      }
+      this.store.patch({ cursorHooksInstalled: installed });
     }
   }
 

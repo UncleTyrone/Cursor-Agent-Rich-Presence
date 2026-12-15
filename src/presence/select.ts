@@ -1,5 +1,6 @@
 import type { ActivityKind, Config } from "../config.js";
 import type { Snapshot } from "../state.js";
+import { visibleOperations } from "./format.js";
 
 /**
  * First predicate in `priority` order wins. Priority is config rather than
@@ -18,10 +19,18 @@ function isClaudeActive(snapshot: Snapshot): boolean {
  * Cursor Agent is active only from confirmed instrumentation (hooks live) or
  * from the heuristic fallback when hooks are not installed. Never from
  * "Cursor is open".
+ *
+ * A hooks sidecar with no *visible* operations (empty sessionStart, or
+ * thinking-only while `activity.thinking` is off) must not monopolize
+ * presence for the rest of the stale window.
  */
 export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean {
   if (!config.detectCursorAi) return false;
-  if (snapshot.cursorAgentLive !== null) return true;
+  const live = snapshot.cursorAgentLive;
+  if (live !== null) {
+    if (live.source === "heuristic") return true;
+    return visibleOperations(snapshot, config).length > 0;
+  }
   // Heuristic only when hooks are not the authority.
   if (snapshot.cursorHooksInstalled) return false;
   return snapshot.cursorAi.active;

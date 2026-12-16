@@ -31,4 +31,5 @@ tsup.config.ts
 .env.*
 node_modules/**
 scratchpad/**
+tmp-presence-write-test.txt
 *.vsix

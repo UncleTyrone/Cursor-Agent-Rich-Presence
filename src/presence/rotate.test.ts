@@ -58,6 +58,28 @@ describe("focusOperation", () => {
     assert.equal(focusOperation([a, b], 5_000, 5_000)?.id, "b");
   });
 
+  it("THE BUG: Grep beats pace sleep (Claude card must not stick on sleep)", () => {
+    const sleep = {
+      id: "sleep",
+      since: 200,
+      category: "shell" as const,
+      tool: "Bash",
+      verb: "running a command",
+      target: "sleep",
+    };
+    const grep = {
+      id: "grep",
+      since: 100,
+      category: "search" as const,
+      tool: "Grep",
+      verb: "searching",
+      target: "tmp-claude-presence-live",
+    };
+    assert.equal(focusOperation([sleep, grep], 0, 5_000)?.id, "grep");
+    assert.equal(operationPriority(sleep), 8);
+    assert.ok(operationPriority(grep) > operationPriority(sleep));
+  });
+
   it("THE BUG: does not rotate sleep→sleep when a file edit is also live", () => {
     const sleepA = {
       id: "sleep-a",

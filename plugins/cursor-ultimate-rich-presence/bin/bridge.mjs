@@ -75,6 +75,7 @@ export {
   applyOperationPatch,
   operationId,
   partyOperations,
+  isPaceSleepCommand,
 };
 
 function main() {
@@ -223,30 +224,40 @@ function fromHook(payload) {
     };
   }
 
-  // Tool finished → mid-turn thinking. Claude has no afterAgentResponse hook;
-  // Stop is the only turn-end signal, so we never emit "responding" here.
-  // Discord coalesce latches the prior Write so short tools still hit the card.
+  // Tool finished. THE BUG: wiping every tool to thinking here meant Write/Grep/
+  // Read lived only for the PreToolUse instant — Discord coalesce (~3s) never
+  // saw them, while Bash `sleep` (test pacing) ran for seconds and owned the card.
+  // Match Cursor: keep short tools for coalesce; only end long Bash/Shell to thinking.
   if (event === "PostToolUse" || event === "PostToolUseFailure") {
-    const since = Date.now();
-    const id = operationId(payload);
-    const agent = operationKind(payload) === "agent";
-    return {
-      ...base,
-      activity: { tool: null, verb: "thinking", target: null, since },
-      // Subagents stay in the party until SubagentStop; parent tool_use_ids drop.
-      operationPatch: agent
-        ? {
-            upsert: {
-              id,
-              kind: "agent",
-              tool: null,
-              verb: "thinking",
-              target: null,
-              since,
-            },
-          }
-        : { remove: id },
-    };
+    const tool = str(payload.tool_name);
+    const command = str(payload.tool_input?.command);
+    // Pace sleeps never replaced activity on PreToolUse — don't invent thinking.
+    if ((tool === "Bash" || tool === "Shell") && isPaceSleepCommand(command)) {
+      return base;
+    }
+    if (tool === "Bash" || tool === "Shell") {
+      const since = Date.now();
+      const id = operationId(payload);
+      const agent = operationKind(payload) === "agent";
+      return {
+        ...base,
+        activity: { tool: null, verb: "thinking", target: null, since },
+        operationPatch: agent
+          ? {
+              upsert: {
+                id,
+                kind: "agent",
+                tool: null,
+                verb: "thinking",
+                target: null,
+                since,
+              },
+            }
+          : { remove: id },
+      };
+    }
+    // Short tools: omit activity + operationPatch so merge keeps PreToolUse.
+    return base;
   }
 
   // Turn ended → waiting for the user. Clear so presence can fall to editing.
@@ -260,6 +271,15 @@ function fromHook(payload) {
   if (event === "PreToolUse") {
     const tool = str(payload.tool_name);
     if (!tool) return base;
+    // Pace `sleep` / Start-Sleep is only for Discord latch timing in tests (and
+    // agent gaps). Never steal the card from Write/Grep/Read — omit activity so
+    // merge keeps the previous real tool through the sleep.
+    if (
+      (tool === "Bash" || tool === "Shell") &&
+      isPaceSleepCommand(str(payload.tool_input?.command))
+    ) {
+      return base;
+    }
     const since = Date.now();
     const activity = {
       tool,
@@ -386,6 +406,21 @@ function redactIfSecret(value) {
  * second token is a bare word. Anything carrying a flag, a path, an assignment
  * or a quote is dropped, because that is where secrets live in a command line.
  */
+/**
+ * Pure pacing sleeps (`sleep 5`, `Start-Sleep -Seconds 4`, optionally followed
+ * by `echo`). Real work that merely ends with sleep (`npm test && sleep 1`) is
+ * not pacing — first pipeline segment must be the sleep binary.
+ */
+function isPaceSleepCommand(command) {
+  if (!command) return false;
+  let cmd = command.trim();
+  while (/^[A-Za-z_][A-Za-z0-9_]*=\S*\s+/.test(cmd)) {
+    cmd = cmd.replace(/^[A-Za-z_][A-Za-z0-9_]*=\S*\s+/, "");
+  }
+  const first = cmd.split(/[;&\n]/)[0]?.trim() ?? "";
+  return /^(sleep|start-sleep)\b/i.test(first);
+}
+
 function bashTarget(command) {
   if (!command) return null;
 

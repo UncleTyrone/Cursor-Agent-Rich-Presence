@@ -72,21 +72,71 @@ describe("activity lifecycle", () => {
     assert.equal(frag.operationPatch.upsert.id, "agent_1");
   });
 
-  it("switches to thinking when a tool finishes", () => {
+  it("THE BUG: short tools keep activity on PostToolUse (Discord coalesce)", () => {
+    // Old bridge wiped to thinking → Write/Grep never survived coalesce; only sleep did.
     const out = fromHook({
       ...base,
       hook_event_name: "PostToolUse",
       tool_name: "Edit",
       tool_use_id: "toolu_edit",
     });
-    assert.equal(out.activity.tool, null);
-    assert.equal(out.activity.verb, "thinking");
-    assert.deepEqual(out.operationPatch, { remove: "toolu_edit" });
+    assert.equal(out.activity, undefined, "omit activity so merge keeps PreToolUse tool");
+    assert.equal(out.operationPatch, undefined);
   });
 
-  it("switches to thinking when a tool fails either", () => {
-    const out = fromHook({ ...base, hook_event_name: "PostToolUseFailure", tool_name: "Bash" });
+  it("ends real Bash/Shell to thinking so long commands do not stick", () => {
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PostToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "npm test" },
+      tool_use_id: "toolu_bash",
+    });
     assert.equal(out.activity.verb, "thinking");
+    assert.deepEqual(out.operationPatch, { remove: "toolu_bash" });
+  });
+
+  it("switches to thinking when a real Bash fails", () => {
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PostToolUseFailure",
+      tool_name: "Bash",
+      tool_input: { command: "npm test" },
+    });
+    assert.equal(out.activity.verb, "thinking");
+  });
+
+  it("THE BUG: pace sleep PreToolUse must not steal the card from Write/Grep", () => {
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "sleep 5" },
+      tool_use_id: "toolu_sleep",
+    });
+    assert.equal(out.activity, undefined);
+    assert.equal(out.operationPatch, undefined);
+  });
+
+  it("pace sleep with trailing echo still ignored", () => {
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "sleep 1; echo agent3 start" },
+    });
+    assert.equal(out.activity, undefined);
+  });
+
+  it("real shell work still reports on PreToolUse", () => {
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "ls tmp-claude-presence-live" },
+    });
+    assert.equal(out.activity.tool, "Bash");
+    assert.equal(out.activity.verb, "running a command");
   });
 
   it("clears activity when the turn ends so Discord can return to editing", () => {

@@ -22,6 +22,18 @@ export interface Rotatable {
   readonly target?: string | null;
 }
 
+/** Pace `sleep` / Start-Sleep — not real shell work; never beat Write/Grep/Read. */
+function isPaceSleepOp(op: Rotatable): boolean {
+  const target = (op.target ?? "").trim().toLowerCase();
+  if (!target) return false;
+  return (
+    target === "sleep" ||
+    target.startsWith("sleep ") ||
+    target === "start-sleep" ||
+    target.startsWith("start-sleep ")
+  );
+}
+
 /** Higher = more worth showing on the Discord card. */
 export function operationPriority(op: Rotatable): number {
   const tool = (op.tool ?? "").toLowerCase();
@@ -33,6 +45,11 @@ export function operationPriority(op: Rotatable): number {
     tool === "tabwrite"
   ) {
     return 50;
+  }
+  // Pace sleeps used between tools must lose to search/read — otherwise Discord
+  // oscillates sleep↔thinking and never shows Grep/Write (Claude live-test bug).
+  if ((tool === "shell" || tool === "bash" || op.category === "shell") && isPaceSleepOp(op)) {
+    return 8;
   }
   if (tool === "shell" || tool === "bash") return 40;
   if (tool.startsWith("mcp:") || tool.startsWith("mcp")) return 40;

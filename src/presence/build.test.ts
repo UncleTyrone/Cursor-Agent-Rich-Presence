@@ -46,9 +46,20 @@ describe("claude code payload", () => {
     assert.equal(build(s, config)!.startTimestamp, now - 90 * 60_000);
   });
 
-  it("holds the last tool between calls, so line 1 never reads bare", () => {
-    const s = snapshot({ claudeLive: live({ activity: { tool: null, verb: "thinking", target: null } }) });
-    assert.equal(build(s, config)!.details, "Claude Code — thinking");
+  it("returns to editing when Claude is between turns (no tool)", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+      claudeLive: live({ activity: { tool: null, verb: "thinking", target: null } }),
+    });
+    assert.equal(build(s, config)!.details, "Editing build.ts");
+  });
+
+  it("keeps Claude on the card while a real tool is held", () => {
+    const s = snapshot({
+      claudeLive: live({ activity: { tool: "Write", verb: "writing", target: "x.ts" } }),
+    });
+    assert.equal(build(s, config)!.details, "Claude Code — writing x.ts");
   });
 
   it("borrows the editing line when a session has no title and no tokens", () => {

@@ -88,9 +88,16 @@ export function applyHookEvent(
     return { ...base, startedAt: now, operations: [], model };
   }
 
-  // afterAgentThought means a thought *finished* — not that the agent is idle.
+  // Thought finished. If no tool is running yet, surface mid-turn thinking so
+  // Discord is not stuck on Editing in the gap before the first preToolUse.
   if (event === "afterAgentThought") {
-    return base;
+    const hasRunning = base.operations.some(
+      (o) => o.phase === "running" && o.category !== "tab" && o.category !== "thinking",
+    );
+    if (hasRunning) return base;
+    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return { ...base, operations: upsertOp(ops, thinking) };
   }
 
   if (event === "stop") {
@@ -132,8 +139,19 @@ export function applyHookEvent(
     event === "afterMCPExecution" ||
     event === "afterFileEdit"
   ) {
-    // Hold last tool — do not clear. Touch updatedAt only.
-    return base;
+    // Tool finished → agent is deciding the next step. Show mid-turn thinking
+    // until the next preToolUse or stop. Holding the finished tool made Discord
+    // lag a whole tool behind and never surface "thinking".
+    // Keep parallel subagents / Tab; only the finished main (or this sub) flips.
+    const sub = subagentOpId(conversationId, payload);
+    if (sub) {
+      const thinking = midTurnThinking(sub, `${conversationId}:main`, model, now);
+      return { ...base, operations: upsertOp(base.operations, thinking) };
+    }
+    const mainId = `${conversationId}:main`;
+    const thinking = midTurnThinking(mainId, null, model, now);
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return { ...base, operations: upsertOp(ops, thinking) };
   }
 
   if (event === "postToolUseFailure") {
@@ -303,6 +321,26 @@ function opId(conversationId: string, payload: HookPayload, tool: string | null)
     return `${conversationId}:tab`;
   }
   return `${conversationId}:main`;
+}
+
+function midTurnThinking(
+  id: string,
+  parentId: string | null,
+  model: string | null,
+  now: number,
+): AgentOperation {
+  return {
+    id,
+    parentId,
+    kind: parentId ? "subagent" : "main",
+    tool: null,
+    verb: "thinking",
+    target: null,
+    phase: "thinking",
+    since: now,
+    model,
+    category: "thinking",
+  };
 }
 
 function upsertOp(list: readonly AgentOperation[], op: AgentOperation): AgentOperation[] {

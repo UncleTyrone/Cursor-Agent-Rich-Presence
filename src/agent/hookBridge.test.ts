@@ -31,7 +31,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.target, "npm run");
   });
 
-  it("holds the tool through postToolUse", () => {
+  it("flips main to mid-turn thinking on postToolUse", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -48,8 +48,9 @@ describe("applyHookEvent", () => {
       1,
     );
     assert.ok(held && held !== "delete");
-    assert.equal(held.operations[0]!.tool, "Read");
-    assert.equal(held.operations[0]!.target, "a.ts");
+    assert.equal(held.operations[0]!.phase, "thinking");
+    assert.equal(held.operations[0]!.verb, "thinking");
+    assert.equal(held.operations[0]!.tool, null);
   });
 
   it("clears ops on stop so Discord does not show thinking between turns", () => {
@@ -284,7 +285,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations.length, 0);
   });
 
-  it("does not force thinking on afterAgentThought", () => {
+  it("does not wipe a running tool on afterAgentThought", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -302,6 +303,15 @@ describe("applyHookEvent", () => {
     assert.ok(state && state !== "delete");
     assert.equal(state.operations[0]!.tool, "Shell");
     assert.equal(state.operations[0]!.phase, "running");
+  });
+
+  it("sets mid-turn thinking on afterAgentThought when no tool is running", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 2);
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.phase, "thinking");
+    assert.equal(state.operations[0]!.verb, "thinking");
   });
 
   it("postToolUseFailure without usable subagent_id clears :main only", () => {

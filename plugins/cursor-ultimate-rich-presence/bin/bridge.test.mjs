@@ -45,11 +45,9 @@ describe("activity lifecycle", () => {
     assert.ok(!("activity" in out));
   });
 
-  it("switches to thinking when the turn ends", () => {
+  it("clears activity when the turn ends so Discord can return to editing", () => {
     const out = fromHook({ ...base, hook_event_name: "Stop" });
-    assert.equal(out.activity.tool, null);
-    assert.equal(out.activity.verb, "thinking");
-    assert.equal(out.activity.target, null);
+    assert.equal(out.activity, null);
   });
 
   it("starts a session with no activity", () => {

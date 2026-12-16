@@ -5,24 +5,45 @@ import { visibleOperations } from "./format.js";
 /**
  * First predicate in `priority` order wins. Priority is config rather than
  * hardcoded so "I'd rather see my file than my agent" is a setting, not a fork.
+ *
+ * Critical rule: only **busy** agents win. A Claude session that Stop'd into
+ * idle "thinking", or a Cursor sidecar with no live ops, must not pin Discord
+ * and must not block the other agent or editing.
  */
+
 /**
- * Either signal counts. The sidecar is the richer one but needs the plugin;
- * `terminal.ts`'s boolean works for everyone else, and during the gap between
- * `claude` starting and its first hook firing.
+ * Claude is busy only while a real tool is on the card (including the brief
+ * hold after PostToolUse). Stop's between-turn `thinking` / null activity is
+ * idle — otherwise a finished Claude chat steals priority from Cursor Agent
+ * for up to IDE_STALE_MS (30m).
+ *
+ * Terminal detection (`claudeCode.sessions`) is the no-plugin fallback: a live
+ * `claude` process counts as busy when we have no sidecar detail.
  */
-function isClaudeActive(snapshot: Snapshot): boolean {
-  return snapshot.claudeLive !== null || snapshot.claudeCode.sessions > 0;
+export function isClaudeBusy(snapshot: Snapshot): boolean {
+  const live = snapshot.claudeLive;
+  if (live) {
+    const activity = live.activity;
+    if (!activity) return false;
+    // Between turns: tool null + thinking means waiting for the user.
+    if (activity.tool == null) return false;
+    return true;
+  }
+  return snapshot.claudeCode.sessions > 0;
+}
+
+/** @deprecated Use isClaudeBusy — kept name for older call sites/tests. */
+export function isClaudeActive(snapshot: Snapshot): boolean {
+  return isClaudeBusy(snapshot);
 }
 
 /**
- * Cursor Agent is active only from confirmed instrumentation (hooks live) or
- * from the heuristic fallback when hooks are not installed. Never from
- * "Cursor is open".
+ * Cursor Agent is busy from confirmed hooks (tools or mid-turn thinking) or
+ * the heuristic when hooks are absent.
  *
- * `stop` leaves a thinking placeholder meaning "waiting for the user" — that
- * must not win Discord over editing, or the card says "thinking" whenever you
- * glance at Discord between turns / right after opening Cursor.
+ * Mid-turn thinking (postToolUse → thinking until next preToolUse) counts.
+ * Between-turn idle does not: `stop` clears ops entirely, so an empty sidecar
+ * never wins over editing.
  */
 export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean {
   if (!config.detectCursorAi) return false;
@@ -30,12 +51,8 @@ export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean
   if (live !== null) {
     if (live.source === "heuristic") return true;
     const visible = visibleOperations(snapshot, config);
-    // Real tool / shell / MCP work only — not Tab, not between-turn thinking.
-    return visible.some(
-      (op) => op.category !== "tab" && op.category !== "thinking" && op.phase !== "thinking",
-    );
+    return visible.some((op) => op.category !== "tab");
   }
-  // Heuristic only when hooks are not the authority.
   if (snapshot.cursorHooksInstalled) return false;
   return snapshot.cursorAi.active;
 }
@@ -46,7 +63,7 @@ export function select(snapshot: Snapshot, config: Config): ActivityKind {
   for (const kind of config.priority) {
     switch (kind) {
       case "claudeCode":
-        if (config.detectClaudeCode && isClaudeActive(snapshot)) return "claudeCode";
+        if (config.detectClaudeCode && isClaudeBusy(snapshot)) return "claudeCode";
         break;
       case "cursorAi":
         if (isCursorAgentActive(snapshot, config)) return "cursorAi";
@@ -73,7 +90,7 @@ export function select(snapshot: Snapshot, config: Config): ActivityKind {
  */
 function isIdle(snapshot: Snapshot, config: Config): boolean {
   // An agent working while you read Twitter is exactly the state worth showing.
-  if (config.detectClaudeCode && isClaudeActive(snapshot)) return false;
+  if (config.detectClaudeCode && isClaudeBusy(snapshot)) return false;
   if (isCursorAgentActive(snapshot, config)) return false;
 
   const timeout = config.idleTimeoutSeconds;

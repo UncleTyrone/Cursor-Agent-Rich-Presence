@@ -189,9 +189,16 @@ function applyPayloadLocked(payload, conversationId, event) {
     return write(conversationId, { ...base, startedAt: now, operations: [] });
   }
 
-  // Thought finished ≠ turn idle. Only `stop` switches to thinking.
+  // Thought finished. If no tool is running, show mid-turn thinking until
+  // preToolUse — otherwise Discord stays on Editing in that gap.
   if (event === "afterAgentThought") {
-    return write(conversationId, base);
+    const hasRunning = base.operations.some(
+      (o) => o.phase === "running" && o.category !== "tab" && o.category !== "thinking",
+    );
+    if (hasRunning) return write(conversationId, base);
+    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return write(conversationId, { ...base, operations: upsert(ops, thinking) });
   }
 
   if (event === "stop") {
@@ -259,8 +266,40 @@ function applyPayloadLocked(payload, conversationId, event) {
     return write(conversationId, { ...base, operations: next });
   }
 
-  // postToolUse / after* — hold last tool; only bump updatedAt
+  if (
+    event === "postToolUse" ||
+    event === "afterShellExecution" ||
+    event === "afterMCPExecution" ||
+    event === "afterFileEdit"
+  ) {
+    // Tool finished → mid-turn thinking until next preToolUse or stop.
+    const sub = subagentOpId(conversationId, payload);
+    if (sub) {
+      const thinking = midTurnThinking(sub, `${conversationId}:main`, model, now);
+      return write(conversationId, { ...base, operations: upsert(base.operations, thinking) });
+    }
+    const mainId = `${conversationId}:main`;
+    const thinking = midTurnThinking(mainId, null, model, now);
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return write(conversationId, { ...base, operations: upsert(ops, thinking) });
+  }
+
   return write(conversationId, base);
+}
+
+function midTurnThinking(id, parentId, model, now) {
+  return {
+    id,
+    parentId,
+    kind: parentId ? "subagent" : "main",
+    tool: null,
+    verb: "thinking",
+    target: null,
+    phase: "thinking",
+    since: now,
+    model,
+    category: "thinking",
+  };
 }
 
 function startOp(payload, conversationId, model, now) {

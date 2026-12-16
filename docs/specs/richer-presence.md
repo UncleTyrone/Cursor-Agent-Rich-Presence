@@ -56,7 +56,7 @@ knows which one it's in:
 |---|---|
 | `PreToolUse` | the tool, verb and target — as today |
 | `PostToolUse` | **unchanged**; the last tool holds |
-| `Stop` (turn ended) | `{tool: null, verb: "thinking", target: null}` |
+| `Stop` (turn ended) | `activity = null` (fall back to editing / other agent) |
 | `SessionEnd` | file removed |
 
 *Alternative considered:* hold the last activity in the extension with a decay timer. It

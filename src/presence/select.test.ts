@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { agentLive, config, editor, live, now, snapshot } from "../testing/fixtures.js";
-import { isCursorAgentActive, select } from "./select.js";
+import { agentLive, agentOp, config, editor, live, now, snapshot } from "../testing/fixtures.js";
+import { isClaudeBusy, isCursorAgentActive, select } from "./select.js";
 
 describe("select priority", () => {
-  it("prefers Claude Code over Cursor Agent", () => {
+  it("prefers busy Claude Code over busy Cursor Agent", () => {
     const s = snapshot({
       editor: editor(),
       claudeLive: live(),
@@ -51,10 +51,9 @@ describe("select priority", () => {
     });
     assert.equal(isCursorAgentActive(empty, config), false);
     assert.equal(select(empty, config), "editing");
-
   });
 
-  it("does not treat between-turn thinking as Cursor Agent", () => {
+  it("treats mid-turn thinking as Cursor Agent (postToolUse gap)", () => {
     const thinkingOnly = snapshot({
       editor: editor(),
       lastInputAt: now,
@@ -76,8 +75,8 @@ describe("select priority", () => {
         ],
       }),
     });
-    assert.equal(isCursorAgentActive(thinkingOnly, config), false);
-    assert.equal(select(thinkingOnly, config), "editing");
+    assert.equal(isCursorAgentActive(thinkingOnly, config), true);
+    assert.equal(select(thinkingOnly, config), "cursorAi");
   });
 
   it("keeps editing for recent terminal-only activity even with no file editor", () => {
@@ -127,5 +126,73 @@ describe("select priority", () => {
     });
     assert.equal(isCursorAgentActive(s, config), false);
     assert.equal(select(s, config), "editing");
+  });
+});
+
+describe("busy switching between Claude and Cursor Agent", () => {
+  it("ignores Claude Stop/idle thinking so Cursor Agent can take the card", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+      claudeLive: live({
+        activity: { tool: null, verb: "thinking", target: null },
+      }),
+      cursorAgentLive: agentLive({
+        operations: [
+          agentOp({
+            tool: "Write",
+            verb: "writing",
+            target: "a.ts",
+            category: "write",
+          }),
+        ],
+      }),
+      cursorHooksInstalled: true,
+    });
+    assert.equal(isClaudeBusy(s), false);
+    assert.equal(select(s, config), "cursorAi");
+  });
+
+  it("ignores Claude null activity (Stop cleared) and returns to editing when Cursor is idle", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+      claudeLive: live({ activity: null }),
+      cursorAgentLive: agentLive({ operations: [] }),
+      cursorHooksInstalled: true,
+    });
+    assert.equal(isClaudeBusy(s), false);
+    assert.equal(select(s, config), "editing");
+  });
+
+  it("keeps Claude when it has a real tool even if Cursor is also busy", () => {
+    const s = snapshot({
+      editor: editor(),
+      claudeLive: live({
+        activity: { tool: "Write", verb: "writing", target: "b.ts" },
+      }),
+      cursorAgentLive: agentLive(),
+      cursorHooksInstalled: true,
+    });
+    assert.equal(isClaudeBusy(s), true);
+    assert.equal(select(s, config), "claudeCode");
+  });
+
+  it("uses terminal Claude sessions only when there is no sidecar", () => {
+    const withSessions = snapshot({
+      editor: editor(),
+      claudeCode: { sessions: 1, since: now },
+      claudeLive: null,
+    });
+    assert.equal(isClaudeBusy(withSessions), true);
+    assert.equal(select(withSessions, config), "claudeCode");
+
+    const idleSidecar = snapshot({
+      editor: editor(),
+      claudeCode: { sessions: 1, since: now },
+      claudeLive: live({ activity: null }),
+    });
+    assert.equal(isClaudeBusy(idleSidecar), false);
+    assert.equal(select(idleSidecar, config), "editing");
   });
 });

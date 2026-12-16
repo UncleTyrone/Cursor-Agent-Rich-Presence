@@ -135,7 +135,7 @@ matcher and the timeout are load-bearing, not hygiene:
 | `SessionStart` | — | 5s | creates the sidecar, `startedAt` |
 | `PreToolUse` | the tool list below | 5s | `activity = { tool, verb, target, since }` |
 | `PostToolUse` | same | 5s | timestamp only — the last tool **holds** |
-| `Stop` | — | 5s | `activity = { tool: null, verb: "thinking" }` |
+| `Stop` | — | 5s | `activity = null` (presence falls back to editing) |
 | `SessionEnd` | — | 5s | deletes the sidecar |
 
 The 5s timeout replaces the 600s default, which would otherwise let a wedged script hang a

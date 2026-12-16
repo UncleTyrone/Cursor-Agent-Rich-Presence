@@ -148,11 +148,12 @@ function fromHook(payload) {
     return base;
   }
 
-  // A turn ending is different: nothing is running and none will start until
-  // the user replies. Say so, rather than holding a tool that finished minutes
-  // ago.
+  // Turn ended → waiting for the user. Clear activity so Discord falls back to
+  // editing / Cursor Agent instead of pinning "Claude Code — thinking" for the
+  // whole IDE_STALE window. Mid-turn gaps still hold the last tool via
+  // PostToolUse omitting activity.
   if (event === "Stop") {
-    return { ...base, activity: { tool: null, verb: "thinking", target: null, since: Date.now() } };
+    return { ...base, activity: null };
   }
 
   if (event === "PreToolUse") {

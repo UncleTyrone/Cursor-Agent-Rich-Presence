@@ -134,6 +134,10 @@ function readStdin() {
 
 const SUBAGENT_STALE_MS = 20_000;
 const TAB_STALE_MS = 15_000;
+const RUNNING_TOOL_STALE_MS = 90_000;
+const RUNNING_READ_STALE_MS = 25_000;
+const RUNNING_SHELL_STALE_MS = 30 * 60 * 1000;
+const THINKING_STALE_MS = 10 * 60 * 1000;
 
 function applyPayload(payload) {
   const event = payload.hook_event_name;
@@ -187,11 +191,24 @@ function applyPayloadLocked(payload, conversationId, event) {
     return write(conversationId, { ...base, startedAt: now, operations: [] });
   }
 
-  // Thought / response text — show thinking|responding. Coalesce latch keeps a
-  // prior Write on Discord until that payload has flushed.
+  // Thought / response — keep a fresh headline tool. Wiping to thinking while
+  // toolHold still had Write is why Discord stuck on "writing a-write.ts"
+  // through the first Grep.
   if (event === "afterAgentThought" || event === "afterAgentResponse") {
+    const mainId = `${conversationId}:main`;
+    const prev = base.operations.find((o) => o.id === mainId);
+    if (
+      prev &&
+      prev.phase !== "thinking" &&
+      prev.category !== "thinking" &&
+      prev.category !== "tab" &&
+      !isTaskPlaceholder(prev) &&
+      now - prev.since < 3_000
+    ) {
+      return write(conversationId, base);
+    }
     const verb = event === "afterAgentResponse" ? "responding" : "thinking";
-    const op = midTurnThinking(`${conversationId}:main`, null, model, now, verb);
+    const op = midTurnThinking(mainId, null, model, now, verb, prev);
     const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
     return write(conversationId, { ...base, operations: upsert(ops, op) });
   }
@@ -229,22 +246,40 @@ function applyPayloadLocked(payload, conversationId, event) {
     return write(conversationId, { ...base, operations: upsert(ops, op) });
   }
 
+  if (event === "afterFileEdit") {
+    // Cursor often signals edits here — record a write, never wipe to thinking.
+    const input = coerceInput(payload.tool_input);
+    const file =
+      str(payload.file_path) ?? str(input?.file_path) ?? str(input?.path);
+    const tool = str(payload.tool_name) ?? "Write";
+    const op = {
+      id: `${conversationId}:main`,
+      parentId: null,
+      kind: "main",
+      tool,
+      verb: VERBS[tool] ?? "writing",
+      target: file ? displayFileTarget(basename(file)) : null,
+      phase: "running",
+      since: now,
+      model,
+      category: categoryFor(tool, event),
+    };
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return write(conversationId, { ...base, operations: upsert(ops, op) });
+  }
+
   if (event === "postToolUseFailure") {
-    // Explicit sanitized worker id → drop that row. Ops without a usable
-    // subagent_id are written as kind:main (incl. is_parallel_worker), so clear
-    // :main — never guess which kind:subagent placeholder to retire.
+    // Failed tool → mid-turn thinking (still the agent's turn).
     const sub = subagentOpId(conversationId, payload);
     if (sub) {
       return write(conversationId, {
         ...base,
-        operations: base.operations.filter((o) => o.id !== sub),
+        operations: upsert(base.operations, midTurnThinking(sub, `${conversationId}:main`, model, now)),
       });
     }
-    const id = `${conversationId}:main`;
-    return write(conversationId, {
-      ...base,
-      operations: base.operations.filter((o) => o.id !== id),
-    });
+    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return write(conversationId, { ...base, operations: upsert(ops, thinking) });
   }
 
   if (event === "subagentStop") {
@@ -264,24 +299,26 @@ function applyPayloadLocked(payload, conversationId, event) {
   if (
     event === "postToolUse" ||
     event === "afterShellExecution" ||
-    event === "afterMCPExecution" ||
-    event === "afterFileEdit"
+    event === "afterMCPExecution"
   ) {
-    // Tool finished → mid-turn thinking. Coalesce latch still delivers the Write.
-    const sub = subagentOpId(conversationId, payload);
-    if (sub) {
-      const thinking = midTurnThinking(sub, `${conversationId}:main`, model, now);
-      return write(conversationId, { ...base, operations: upsert(base.operations, thinking) });
-    }
-    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
-    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
-    return write(conversationId, { ...base, operations: upsert(ops, thinking) });
+    // Keep the tool on the card. Immediate thinking made Write/Read/Grep
+    // invisible — only long Shells lasted. afterAgentThought handles mid-turn.
+    return write(conversationId, base);
   }
 
   return write(conversationId, base);
 }
 
-function midTurnThinking(id, parentId, model, now, verb = "thinking") {
+function midTurnThinking(id, parentId, model, now, verb = "thinking", previous) {
+  // Preserve since across thought chunks so Discord elapsed + hash stay stable.
+  const since =
+    previous &&
+    previous.id === id &&
+    previous.phase === "thinking" &&
+    previous.category === "thinking" &&
+    previous.verb === verb
+      ? previous.since
+      : now;
   return {
     id,
     parentId,
@@ -290,7 +327,7 @@ function midTurnThinking(id, parentId, model, now, verb = "thinking") {
     verb,
     target: null,
     phase: "thinking",
-    since: now,
+    since,
     model,
     category: "thinking",
   };
@@ -353,7 +390,7 @@ function targetOf(payload, tool) {
 
   if (tool === "Grep" || tool === "Glob") {
     const scope = str(input?.path);
-    return scope ? redactIfSecret(basename(scope)) : null;
+    return scope ? displayFileTarget(basename(scope)) : null;
   }
 
   if (tool === "WebFetch") {
@@ -457,11 +494,36 @@ function isTaskPlaceholder(op) {
   return op.tool === "Task" || op.category === "task";
 }
 
+function runningStaleLimitMs(op) {
+  if (op.category === "shell" || op.tool === "Shell" || op.tool === "Bash") {
+    return RUNNING_SHELL_STALE_MS;
+  }
+  if (
+    op.category === "read" ||
+    op.category === "search" ||
+    op.tool === "Read" ||
+    op.tool === "Grep" ||
+    op.tool === "Glob" ||
+    op.tool === "WebSearch" ||
+    op.tool === "WebFetch"
+  ) {
+    return RUNNING_READ_STALE_MS;
+  }
+  return RUNNING_TOOL_STALE_MS;
+}
+
+/** Parity with src/agent/sidecar.ts reapStaleSubagents. */
 function reapStaleSubagents(operations, now) {
   return operations.filter((op) => {
     if (op.category === "tab") return now - op.since <= TAB_STALE_MS;
-    // Real kind:subagent Shell/Read must not vanish mid-run. All Task placeholders age out.
     if (isTaskPlaceholder(op)) return now - op.since <= SUBAGENT_STALE_MS;
+    if (op.phase === "running" && now - op.since > runningStaleLimitMs(op)) return false;
+    if (
+      (op.phase === "thinking" || op.category === "thinking") &&
+      now - op.since > THINKING_STALE_MS
+    ) {
+      return false;
+    }
     return true;
   });
 }

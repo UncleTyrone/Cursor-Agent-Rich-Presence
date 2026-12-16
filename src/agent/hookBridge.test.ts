@@ -31,7 +31,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.target, "npm run");
   });
 
-  it("flips to thinking on postToolUse for mid-turn gaps", () => {
+  it("keeps the tool on postToolUse so short Writes still reach Discord", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -48,8 +48,26 @@ describe("applyHookEvent", () => {
       1,
     );
     assert.ok(held && held !== "delete");
-    assert.equal(held.operations[0]!.phase, "thinking");
-    assert.equal(held.operations[0]!.verb, "thinking");
+    assert.equal(held.operations[0]!.tool, "Write");
+    assert.equal(held.operations[0]!.verb, "writing");
+  });
+
+  it("records afterFileEdit as a write instead of thinking", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "afterFileEdit",
+        file_path: "/w/edited.ts",
+      },
+      2,
+      1,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.tool, "Write");
+    assert.equal(state.operations[0]!.target, "edited.ts");
   });
 
   it("marks responding on afterAgentResponse", () => {
@@ -59,6 +77,21 @@ describe("applyHookEvent", () => {
     assert.ok(state && state !== "delete");
     assert.equal(state.operations[0]!.verb, "responding");
     assert.equal(state.operations[0]!.phase, "thinking");
+  });
+
+  it("preserves thinking since across afterAgentThought chunks", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 100, 1);
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.since, 100);
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 2500, 1);
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.since, 100);
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentResponse" }, 3000, 1);
+    assert.ok(state && state !== "delete");
+    // Verb change resets the timer.
+    assert.equal(state.operations[0]!.since, 3000);
   });
 
   it("clears ops on stop so Discord does not show thinking between turns", () => {
@@ -293,7 +326,39 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations.length, 0);
   });
 
-  it("sets thinking on afterAgentThought even over a held tool", () => {
+  it("keeps a fresh tool through afterAgentThought so Grep can replace Write", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Write",
+        tool_input: { file_path: "/w/a-write.ts" },
+      },
+      2_000,
+    );
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 2_100);
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.tool, "Write");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Grep",
+        tool_input: { pattern: "presence", path: "/w" },
+      },
+      2_200,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.tool, "Grep");
+    assert.equal(state.operations[0]!.verb, "searching");
+  });
+
+  it("flips to thinking on afterAgentThought after the tool hold window", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -307,13 +372,12 @@ describe("applyHookEvent", () => {
       2,
     );
     assert.ok(state && state !== "delete");
-    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 3);
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 5_000);
     assert.ok(state && state !== "delete");
     assert.equal(state.operations[0]!.verb, "thinking");
-    assert.equal(state.operations[0]!.phase, "thinking");
   });
 
-  it("postToolUseFailure without usable subagent_id clears :main only", () => {
+  it("postToolUseFailure without usable subagent_id flips :main to thinking, keeps workers", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -350,7 +414,7 @@ describe("applyHookEvent", () => {
       4,
     );
     assert.ok(state && state !== "delete");
-    assert.equal(state.operations.some((o) => o.id === "c1:main"), false);
+    assert.equal(state.operations.find((o) => o.id === "c1:main")?.verb, "thinking");
     assert.ok(state.operations.some((o) => o.id === "c1:sub:s1"));
   });
 
@@ -402,6 +466,25 @@ describe("applyHookEvent", () => {
     );
     assert.ok(state && state !== "delete");
     assert.equal(state.operations[0]!.target, null);
+  });
+
+  it("humanizes image/UUID dump paths like the installed bridge", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(
+      state,
+      {
+        ...base,
+        hook_event_name: "preToolUse",
+        tool_name: "Write",
+        tool_input: {
+          file_path: "/tmp/image-976bb351-4b8a-42a6-863b-afb154c072de.png",
+        },
+      },
+      2,
+    );
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.target, "an image");
   });
 
   it("deletes on sessionEnd", () => {

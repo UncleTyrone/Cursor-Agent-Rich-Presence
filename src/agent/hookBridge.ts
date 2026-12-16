@@ -4,8 +4,8 @@
  * behavior in parity with that file — tests here do not cover the installed hook).
  */
 
-import { basename, redactIfSecret, safeCommandFragment } from "../util/sanitize.js";
-import { reapStaleSubagents } from "./sidecar.js";
+import { basename, displayFileTarget, redactIfSecret, safeCommandFragment } from "../util/sanitize.js";
+import { isTaskPlaceholder, reapStaleSubagents } from "./sidecar.js";
 import {
   type AgentOperation,
   type AgentSidecarLike,
@@ -88,11 +88,24 @@ export function applyHookEvent(
     return { ...base, startedAt: now, operations: [], model };
   }
 
-  // Thought / response text — show thinking|responding on :main. Coalesce
-  // latch keeps a prior Write visible until Discord has flushed it.
+  // Thought / response text — show thinking|responding on :main.
+  // If a headline tool is still fresh, keep it: wiping to thinking here is what
+  // made Grep invisible while toolHold kept replaying an older Write.
   if (event === "afterAgentThought" || event === "afterAgentResponse") {
+    const mainId = `${conversationId}:main`;
+    const prev = base.operations.find((o) => o.id === mainId);
+    if (
+      prev &&
+      prev.phase !== "thinking" &&
+      prev.category !== "thinking" &&
+      prev.category !== "tab" &&
+      !isTaskPlaceholder(prev) &&
+      now - prev.since < 3_000
+    ) {
+      return base;
+    }
     const verb = event === "afterAgentResponse" ? "responding" : "thinking";
-    const op = midTurnThinking(`${conversationId}:main`, null, model, now, verb);
+    const op = midTurnThinking(mainId, null, model, now, verb, prev);
     const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
     return { ...base, operations: upsertOp(ops, op) };
   }
@@ -130,14 +143,43 @@ export function applyHookEvent(
     return { ...base, operations: upsertOp(ops, op) };
   }
 
+  if (event === "afterFileEdit") {
+    // Cursor often signals edits here (sometimes without a useful preToolUse).
+    // Record a write/edit op — do not wipe to thinking.
+    const file =
+      str(payload.file_path) ??
+      str(coerceInput(payload.tool_input)?.file_path) ??
+      str(coerceInput(payload.tool_input)?.path);
+    const tool = str(payload.tool_name) ?? "Write";
+    const op: AgentOperation = {
+      id: `${conversationId}:main`,
+      parentId: null,
+      kind: "main",
+      tool,
+      verb: verbForTool(tool),
+      target: file ? displayFileTarget(basename(file)) : null,
+      phase: "running",
+      since: now,
+      model,
+      category: categoryForTool(tool, event),
+    };
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return { ...base, operations: upsertOp(ops, op) };
+  }
+
   if (
     event === "postToolUse" ||
     event === "afterShellExecution" ||
-    event === "afterMCPExecution" ||
-    event === "afterFileEdit"
+    event === "afterMCPExecution"
   ) {
-    // Tool finished → mid-turn thinking. Discord coalesce latches the prior
-    // Write/Shell so short tools still reach the card before this lands.
+    // Keep the tool on the card. Flipping to thinking here made sub-second
+    // Write/Read/Grep invisible (only Shell lasted long enough). Mid-turn
+    // thinking comes from afterAgentThought / afterAgentResponse.
+    return base;
+  }
+
+  if (event === "postToolUseFailure") {
+    // Failed tool → mid-turn thinking (still the agent's turn).
     const sub = subagentOpId(conversationId, payload);
     if (sub) {
       return {
@@ -148,16 +190,6 @@ export function applyHookEvent(
     const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
     const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
     return { ...base, operations: upsertOp(ops, thinking) };
-  }
-
-  if (event === "postToolUseFailure") {
-    // Explicit sanitized worker id → drop that row. Ops without a usable
-    // subagent_id are written as kind:main (incl. is_parallel_worker), so clear
-    // :main — never guess which kind:subagent placeholder to retire.
-    const sub = subagentOpId(conversationId, payload);
-    if (sub) return { ...base, operations: base.operations.filter((o) => o.id !== sub) };
-    const id = `${conversationId}:main`;
-    return { ...base, operations: base.operations.filter((o) => o.id !== id) };
   }
 
   if (event === "subagentStop") {
@@ -246,7 +278,8 @@ function targetFromPayload(payload: HookPayload, tool: string): string | null {
     str(input?.file_path) ??
     str(input?.notebook_path) ??
     str(input?.path);
-  if (file) return redactIfSecret(basename(file));
+  // Match hooks/cursor-agent/bridge.mjs — basename first, then humanize.
+  if (file) return displayFileTarget(basename(file));
 
   if (tool === "Task" || payload.hook_event_name === "subagentStart") {
     return redactIfSecret(str(payload.subagent_type) ?? str(input?.subagent_type));
@@ -258,7 +291,7 @@ function targetFromPayload(payload: HookPayload, tool: string): string | null {
 
   if (tool === "Grep" || tool === "Glob") {
     const scope = str(input?.path);
-    return scope ? redactIfSecret(basename(scope)) : null;
+    return scope ? displayFileTarget(basename(scope)) : null;
   }
 
   if (tool === "WebFetch") {
@@ -325,7 +358,18 @@ function midTurnThinking(
   model: string | null,
   now: number,
   verb: string = "thinking",
+  previous?: AgentOperation,
 ): AgentOperation {
+  // Preserve since across thought chunks so Discord's elapsed timer and activity
+  // hash stay stable while details/state are unchanged.
+  const since =
+    previous &&
+    previous.id === id &&
+    previous.phase === "thinking" &&
+    previous.category === "thinking" &&
+    previous.verb === verb
+      ? previous.since
+      : now;
   return {
     id,
     parentId,
@@ -334,7 +378,7 @@ function midTurnThinking(
     verb,
     target: null,
     phase: "thinking",
-    since: now,
+    since,
     model,
     category: "thinking",
   };

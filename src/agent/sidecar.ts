@@ -306,12 +306,21 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     if (spawnExtras.length > 0) best = [...best, ...spawnExtras];
   }
 
-  const sorted = [...best]
-    .sort((a, b) => a.startedAt - b.startedAt)
-    // Per-sidecar: quiet leftover Write/Read → thinking so a finished worker
-    // cannot keep "writing …" while a sibling's mid-turn thinking refreshes
-    // the party clock (partyQuiet never trips).
-    .map((s) => expireQuietShortTools(s, now));
+  const sortedRaw = [...best].sort((a, b) => a.startedAt - b.startedAt);
+  // Demote quiet leftovers only when a sibling still has live presence (thinking
+  // or tools). Whole-party quiet → leave Write/Read for partyQuiet → editing.
+  // Solo past spawn grace → demote so CLI mid-reply stays thinking, not Editing.
+  // Solo inside spawn grace → keep Write so Task spawn does not flash Editing.
+  const hasFreshBusyPeer = sortedRaw.some(
+    (s) => now - s.updatedAt <= PARTY_QUIET_CLEAR_MS && familyPresence([s], now) >= 1,
+  );
+  const aloneInSpawnGrace =
+    sortedRaw.length === 1 && now - (sortedRaw[0]?.startedAt ?? 0) <= PARALLEL_SPAWN_MS;
+  const sorted = sortedRaw.map((s) => {
+    if (aloneInSpawnGrace) return s;
+    if (hasFreshBusyPeer || sortedRaw.length === 1) return expireQuietShortTools(s, now);
+    return s;
+  });
   // Prefer a real root sidecar as primary when the family key is a missing parent.
   const primary =
     sorted.find((s) => {

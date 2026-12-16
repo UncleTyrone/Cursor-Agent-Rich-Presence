@@ -231,19 +231,18 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     };
 
     if (linked.length > 0) {
-      // Best linked family, plus unlinked workers that started with that family
-      // (partial parent stamping). Do not absorb older unrelated chats that
-      // merely overlap in updatedAt (Math.abs(startedAt) was too loose).
+      // Best linked family, plus unlinked workers co-spawned near the family's
+      // newest start (partial parent stamping). Gate on linkedLatest — not
+      // linkedEarliest — or a long-lived parent absorbs every chat opened
+      // during its lifetime when tools briefly overlap.
       const linkedBest = pickBestFamily(linked, now);
-      const linkedEarliest = Math.min(...linkedBest.map((s) => s.startedAt));
       const linkedLatest = Math.max(...linkedBest.map((s) => s.startedAt));
       const linkedUpdated = Math.max(...linkedBest.map((s) => s.updatedAt));
       const extras = singletons.filter((f) => {
         const s = f[0]!;
         return (
-          linkedUpdated - s.updatedAt <= PARALLEL_CLUSTER_MS &&
-          s.startedAt >= linkedEarliest - 1_000 &&
-          s.startedAt <= linkedLatest + PARALLEL_SPAWN_MS
+          Math.abs(linkedUpdated - s.updatedAt) <= PARALLEL_CLUSTER_MS &&
+          Math.abs(linkedLatest - s.startedAt) <= PARALLEL_SPAWN_MS
         );
       });
       best = extras.length > 0 ? [...linkedBest, ...extras.flat()] : linkedBest;

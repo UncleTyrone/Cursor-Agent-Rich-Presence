@@ -74,7 +74,9 @@ describe("mergeLiveSidecars", () => {
     });
     const other = side({
       conversationId: "other-chat",
-      startedAt: now - 9000,
+      // Opened during the parent lifetime but well outside the co-spawn window
+      // of the linked workers — must not join the party.
+      startedAt: now - 120_000,
       updatedAt: now - 50,
       operations: [op({ id: "other:main", tool: "Write", category: "write" })],
     });
@@ -301,6 +303,56 @@ describe("mergeLiveSidecars", () => {
     assert.ok(
       merged.operations.some((o) => o.id === "orphan-w:main"),
       "unlinked co-spawned worker must not be dropped when a linked family exists",
+    );
+  });
+
+  it("does not absorb an unrelated singleton into a linked family mid-lifetime", () => {
+    const parent = side({
+      conversationId: "long-parent",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 600_000,
+      updatedAt: now - 100,
+      operations: [op({ id: "long-parent:main", tool: "Task", category: "task" })],
+    });
+    const linked = side({
+      conversationId: "long-child",
+      parentConversationId: "long-parent",
+      cwd: "/w",
+      startedAt: now - 590_000,
+      updatedAt: now - 50,
+      operations: [
+        op({
+          id: "long-child:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 50,
+        }),
+      ],
+    });
+    const stranger = side({
+      conversationId: "stranger",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 30_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "stranger:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([parent, linked, stranger], now);
+    assert.ok(merged);
+    assert.equal(
+      merged.operations.some((o) => o.id === "stranger:main"),
+      false,
+      "unrelated chat opened mid-parent-lifetime must not join linked party",
     );
   });
 

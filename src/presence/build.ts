@@ -166,22 +166,9 @@ function startFor(
   now: number,
 ): number {
   // The sidecar knows when the session actually began; the terminal watcher
-  // only knows when it noticed. Parallel agents: timer follows the focused op.
-  if (kind === "claudeCode" && snapshot.claudeLive) {
-    const concurrent = claudeConcurrentOps(snapshot.claudeLive);
-    if (concurrent.length > 1) {
-      const focused = focusOperation(
-        concurrent.map((op) => ({
-          id: op.sessionId,
-          since: op.since,
-          tool: op.tool,
-        })),
-        now,
-      );
-      if (focused?.since) return focused.since;
-    }
-    return snapshot.claudeLive.startedAt;
-  }
+  // only knows when it noticed. Keep the session timer stable under parallel
+  // focus rotation — jumping startTimestamp every 5s looks broken on Discord.
+  if (kind === "claudeCode" && snapshot.claudeLive) return snapshot.claudeLive.startedAt;
   if (kind === "claudeCode" && snapshot.claudeCode.since) return snapshot.claudeCode.since;
   if (kind === "cursorAi") {
     // Prefer the focused tool's start — conversation startedAt is hours old.

@@ -62,8 +62,6 @@ const VERBS = {
   TabWrite: "editing",
 };
 
-if (argv[1] && import.meta.url === pathToFileURL(argv[1]).href) main();
-
 export {
   applyPayload,
   targetOf,
@@ -595,3 +593,9 @@ function normalizeWindowsCwd(cwd) {
 function str(value) {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
+
+// Must run after all const bindings init — calling main() at the top of the
+// module hits TDZ on PERMISSION_EVENTS / SUBAGENT_STALE_MS and every hook dies
+// with exit 1, so Discord never sees Writes.
+if (argv[1] && import.meta.url === pathToFileURL(argv[1]).href) main();
+

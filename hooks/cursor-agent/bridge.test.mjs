@@ -1,7 +1,9 @@
 import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it, after } from "node:test";
 import {
   applyPayload,
@@ -10,6 +12,8 @@ import {
   sanitizeSubagentId,
   targetOf,
 } from "./bridge.mjs";
+
+const bridgePath = fileURLToPath(new URL("./bridge.mjs", import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), "c2d-agent-"));
 process.env.CURSOR_ULTIMATE_RP_STATE_DIR = dir;
@@ -217,5 +221,26 @@ describe("cursor agent bridge", () => {
       missing = true;
     }
     assert.equal(missing, true);
+  });
+
+  it("CLI entry writes a sidecar (main must run after const init)", () => {
+    const payload = JSON.stringify({
+      hook_event_name: "preToolUse",
+      conversation_id: "cli-smoke",
+      tool_name: "Write",
+      tool_input: { path: "/w/cli-smoke.ts" },
+      cwd: "/w",
+      model: "test",
+    });
+    const result = spawnSync(process.execPath, [bridgePath], {
+      input: payload,
+      encoding: "utf8",
+      env: { ...process.env, CURSOR_ULTIMATE_RP_STATE_DIR: dir },
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.ok(result.stdout.includes('"permission":"allow"'));
+    const raw = JSON.parse(readFileSync(pathFor("cli-smoke"), "utf8"));
+    assert.equal(raw.operations[0].tool, "Write");
+    assert.equal(raw.operations[0].verb, "writing");
   });
 });

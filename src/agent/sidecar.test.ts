@@ -863,6 +863,55 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.tool === "Write"));
   });
 
+  it("THE BUG: unrelated new sessionStart must not latch a finished party's leftover Write", () => {
+    // Finished parallel leftovers quiet-clear to Editing. A brand-new empty
+    // Agent chat in the same workspace used to trip pendingEmptyPeer on all
+    // sidecars and keep stale Write for ~PARALLEL_SPAWN_MS.
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 10_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          category: "write",
+          since: now - 30_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 9_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: "Read",
+          category: "read",
+          since: now - 25_000,
+        }),
+      ],
+    });
+    const newChat = side({
+      conversationId: "new-chat",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 500,
+      updatedAt: now - 500,
+      operations: [],
+    });
+    assert.equal(
+      mergeLiveSidecars([writer, searcher, newChat], now),
+      null,
+      "unrelated sessionStart must not keep a done party's leftovers",
+    );
+  });
+
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {
     const busy = side({
       conversationId: "busy",

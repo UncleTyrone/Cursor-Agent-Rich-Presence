@@ -397,7 +397,10 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   // every agent in the party — LLMs think >2s without hooks; a solo-only gate
   // flashed Editing and dropped "N agents" while parallel agents were still
   // mid-reply. Mid-spawn empty/lone peers still get a brief keep.
-  const pendingEmptyPeer = sidecars.some(
+  // Only empty peers already in this party (co-spawned). A brand-new Agent
+  // sessionStart elsewhere in the workspace must not latch a finished party's
+  // leftover Write through the quiet-clear window.
+  const pendingEmptyPeer = sorted.some(
     (s) =>
       now - s.startedAt <= PARALLEL_SPAWN_MS && familyPresence([s], now) === 0,
   );

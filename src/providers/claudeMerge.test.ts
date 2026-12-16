@@ -155,6 +155,64 @@ describe("mergeClaudeLive", () => {
     assert.equal(mergeClaudeLive([orphan], folder, [], now, staleMs), null);
   });
 
+  it("THE BUG: idle parent after Stop must still keep busy Task orphans in party", () => {
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      startedAt: now - 10_000,
+      updatedAt: now - 1_000,
+      activity: null,
+      operations: {},
+    });
+    const writer = side({
+      sessionId: "task-writer",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      startedAt: now - 9_000,
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now,
+      },
+    });
+    const searcher = side({
+      sessionId: "task-searcher",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      startedAt: now - 8_500,
+      updatedAt: now - 50,
+      activity: {
+        tool: "Grep",
+        verb: "searching",
+        target: null,
+        since: now - 50,
+      },
+    });
+    const shell = side({
+      sessionId: "task-shell",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      startedAt: now - 8_000,
+      updatedAt: now - 20,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "ls",
+        since: now - 20,
+      },
+    });
+    const live = mergeClaudeLive([parent, writer, searcher, shell], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.partyCount, 3, live.concurrent.map((a) => a.sessionId).join(","));
+  });
+
   it("keeps a single busy session as concurrent length 1", () => {
     const one = side();
     const live = mergeClaudeLive([one], folder, [], now, staleMs);
@@ -648,9 +706,17 @@ describe("applyClaudePartyLatch", () => {
     assert.equal(state.count, 1);
   });
 
-  it("clears immediately when raw hits 0", () => {
+  it("holds peak through a raw-0 blip; clears only after sustained empty", () => {
     const peaked = applyClaudePartyLatch("w", 3, now, null);
-    const cleared = applyClaudePartyLatch("w", 0, now + 50, peaked.latch);
+    const blip = applyClaudePartyLatch("w", 0, now + 50, peaked.latch);
+    assert.equal(blip.count, 3, "must not recount from empty mid-run");
+
+    const cleared = applyClaudePartyLatch(
+      "w",
+      0,
+      now + 50 + CLAUDE_PARTY_DIP_MS,
+      blip.latch,
+    );
     assert.equal(cleared.count, 0);
     assert.equal(cleared.latch, null);
   });

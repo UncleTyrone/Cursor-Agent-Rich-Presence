@@ -150,9 +150,20 @@ describe("activity lifecycle", () => {
     assert.equal(out.activity.verb, "running a command");
   });
 
-  it("clears activity when the turn ends so Discord can return to editing", () => {
+  it("parent Stop clears activity but keeps agent/Task operations", () => {
+    // Old clear:true wiped parallel agent rows → Discord recounted 1→2→3.
     const out = fromHook({ ...base, hook_event_name: "Stop" });
     assert.equal(out.activity, null);
+    assert.equal(out.operationPatch, undefined);
+  });
+
+  it("subagent Stop removes only that agent row", () => {
+    const out = fromHook({
+      ...base,
+      hook_event_name: "Stop",
+      agent_id: "agent_writer",
+    });
+    assert.deepEqual(out.operationPatch, { remove: "agent_writer" });
   });
 
   it("THE BUG: Interrupt clears a cancelled running command", () => {

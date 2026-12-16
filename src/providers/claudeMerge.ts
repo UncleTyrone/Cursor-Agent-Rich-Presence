@@ -30,8 +30,9 @@ export interface ClaudePartyLatch {
 }
 
 /**
- * Hold the peak party size through transient dips; only release after a
- * sustained lower raw count (agent wrap-up), or immediately when raw is 0.
+ * Hold the peak party size through transient dips (including raw 0 / null
+ * merges). Only release after a sustained lower count — never instant-clear
+ * on a single empty scan (that caused 3→1→2→3 recounts).
  */
 export function applyClaudePartyLatch(
   key: string,
@@ -40,23 +41,22 @@ export function applyClaudePartyLatch(
   prev: ClaudePartyLatch | null,
   dipMs: number = CLAUDE_PARTY_DIP_MS,
 ): { count: number; latch: ClaudePartyLatch | null } {
-  if (raw <= 0) return { count: 0, latch: null };
-
   if (!prev || prev.key !== key) {
+    if (raw <= 0) return { count: 0, latch: null };
     return {
       count: raw,
       latch: { key, count: raw, pending: null, pendingSince: 0 },
     };
   }
 
-  if (raw >= prev.count) {
+  if (raw >= prev.count && raw > 0) {
     return {
       count: raw,
       latch: { key, count: raw, pending: null, pendingSince: 0 },
     };
   }
 
-  // raw < held peak — start or continue a dip timer; keep showing the peak.
+  // raw < peak (including 0) — hold peak until the dip is sustained.
   const pendingSince = prev.pending === raw ? prev.pendingSince : now;
   if (now - pendingSince < dipMs) {
     return {
@@ -65,6 +65,7 @@ export function applyClaudePartyLatch(
     };
   }
 
+  if (raw <= 0) return { count: 0, latch: null };
   return {
     count: raw,
     latch: { key, count: raw, pending: null, pendingSince: 0 },
@@ -155,19 +156,24 @@ export function filterClaudeSidecarsForWorkspace(
   if (rooted.length === 0) return [];
 
   const rootedIds = new Set(rooted.map((s) => s.sessionId));
-  // Parent may have null activity while Task agent ops are still live.
+  // Parent may be idle (Stop cleared activity) while Task orphans still work —
+  // still adopt them. Old code required busyRooted and dropped the whole party.
   const busyRooted = rooted.filter((s) => isClaudeSidecarBusy(s));
-  if (busyRooted.length === 0) return rooted;
+  const parentFresh =
+    now - Math.max(...rooted.map((s) => s.updatedAt)) <= CLAUDE_ORPHAN_CLUSTER_MS;
+  // Stale idle rooted session must not adopt unrelated null-cwd tasks.
+  if (busyRooted.length === 0 && !parentFresh) return rooted;
 
+  const anchorPool = busyRooted.length > 0 ? busyRooted : rooted;
   const rootedPids = new Set(
-    busyRooted
+    anchorPool
       .map((s) => s.pid)
       .filter((p): p is number => typeof p === "number"),
   );
   // Panel hooks never stamp a pid — empty set means IDE party, not "no orphans".
   const ideParty = rootedPids.size === 0;
-  const anchor = Math.max(...busyRooted.map((s) => s.updatedAt));
-  const spawnAnchor = Math.max(...busyRooted.map((s) => s.startedAt));
+  const anchor = Math.max(...anchorPool.map((s) => s.updatedAt));
+  const spawnAnchor = Math.max(...anchorPool.map((s) => s.startedAt));
 
   const orphanBusy = live.filter((s) => {
     if (rootedIds.has(s.sessionId) || s.cwd) return false;

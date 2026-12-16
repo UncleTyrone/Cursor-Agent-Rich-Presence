@@ -263,12 +263,22 @@ function fromHook(payload) {
     return base;
   }
 
-  // Turn ended → waiting for the user. Clear so presence can fall to editing.
-  // (Cursor maps afterAgentResponse → responding; Claude Stop → idle null.)
-  if (event === "Stop" || event === "Interrupt") {
-    // Interrupt = user cancelled (Esc) mid-tool. Without this, Bash/sleep stayed
-    // on Discord as "running a command …" after the command was dead.
+  // Turn ended. THE BUG: Stop used to `clear: true` all operations — when the
+  // parent (or one shared-session worker) Stop'd while siblings still ran,
+  // Discord dropped 3→0 and recounted 1→2→3 as hooks refilled.
+  if (event === "Interrupt") {
+    // User cancelled (Esc) — wipe everything; the run is dead.
     return { ...base, activity: null, operationPatch: { clear: true } };
+  }
+  if (event === "Stop") {
+    const id = str(payload.agent_id);
+    if (id) {
+      // One subagent finished — remove only that row; keep sibling agents/Tasks.
+      return { ...base, operationPatch: { remove: id } };
+    }
+    // Parent turn ended — clear headline activity only. Parallel Task agent
+    // rows stay until SubagentStop / Interrupt.
+    return { ...base, activity: null };
   }
 
   if (event === "PreToolUse") {

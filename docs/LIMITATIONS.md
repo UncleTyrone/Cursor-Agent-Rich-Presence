@@ -1,9 +1,11 @@
 # Known limitations
 
-1. **Discord rate limit** — at most one meaningful presence update ~every 15s; rapid tool chatter is coalesced.
+1. **Discord rate limit** — at most one meaningful presence update ~every 15s; rapid tool chatter is coalesced. Focus moving to a terminal/panel no longer clears the last file editor (that used to flash Idle for a full coalesce window).
 2. **Hooks require Node on PATH** — Cursor Agent bridge is `node "…/agent-bridge.mjs"`.
-3. **Claude live detail needs the companion plugin** — terminal detection alone shows a plain Claude state.
-4. **Heuristic fallback never invents tools** — without hooks you only get a generic “working” Cursor Agent state for high-confidence edit bursts.
-5. **Cloud Agents** — project hooks may run; user-level hooks do not. This fork installs user hooks.
-6. **Asset CDN** — icons still pin to the upstream jsDelivr ref until you publish tagged assets on the fork.
-7. **Default Discord application ID** — still upstream’s until you create Cursor Ultimate Rich Presence in the Discord Developer Portal.
+3. **Claude live detail needs the companion plugin** — terminal detection alone shows a plain Claude state; the VS Code/Cursor panel needs the plugin for any Claude presence (IDE locks outlive chats, so they are not a session signal). Install with `/plugin install cursor-ultimate-rich-presence`.
+4. **Hosts without shell-integration APIs** — long terminal commands may not refresh activity mid-run; sticky last-file editor still avoids the Idle flash when focus moves to the terminal.
+5. **Stale IDE lock-pid sidecars** — an intermediate plugin build briefly stamped the editor pid; if that file remains after the IDE lock is gone and `SessionEnd` never ran, delete `~/.claude/cursor-ultimate-rich-presence/sessions/` or run one more Claude turn (rewrites `runtime`).
+6. **Heuristic fallback never invents tools** — without hooks you only get a generic “working” Cursor Agent state for high-confidence edit bursts.
+7. **Cloud Agents** — project hooks may run; user-level hooks do not. This fork installs user hooks.
+8. **Asset CDN** — icons still pin to the upstream jsDelivr ref until you publish tagged assets on the fork.
+9. **Default Discord application ID** — still upstream’s until you create Cursor Ultimate Rich Presence in the Discord Developer Portal.

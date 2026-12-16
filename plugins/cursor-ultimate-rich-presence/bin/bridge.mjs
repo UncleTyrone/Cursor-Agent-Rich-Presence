@@ -16,9 +16,9 @@
  * non-zero. A Discord status bar is not worth breaking a session over.
  */
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { argv } from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -27,6 +27,7 @@ const SECRETISH =
   /(api[_-]?key|token|secret|password|passwd|authorization|bearer|sk-[a-z0-9]|AKIA[0-9A-Z])/i;
 const HOME_DIR = join(homedir(), ".claude", "cursor-ultimate-rich-presence");
 const SESSIONS_DIR = join(HOME_DIR, "sessions");
+const IDE_DIR = join(homedir(), ".claude", "ide");
 /**
  * Where `/cursor-ultimate-rich-presence:enable-tokens` puts its copy of this file. The status
  * line needs a stable path — `${CLAUDE_PLUGIN_ROOT}` is undefined in that
@@ -34,6 +35,8 @@ const SESSIONS_DIR = join(HOME_DIR, "sessions");
  * to exist. `refreshTokenTierCopy` is what keeps it from becoming a fork.
  */
 const TOKEN_TIER_COPY = join(HOME_DIR, "bridge.mjs");
+/** Anthropic's VS Code / Cursor panel sets this; CLI uses `cli` (or leaves it unset). */
+const IDE_ENTRYPOINT = "claude-vscode";
 
 /** Tool name → present-tense verb shown on the Discord card. */
 const VERBS = {
@@ -58,7 +61,17 @@ const VERBS = {
 // not read stdin or exit the process.
 if (argv[1] && import.meta.url === pathToFileURL(argv[1]).href) main();
 
-export { fromHook, fromStatusLine, targetOf, statusLineText, shouldRefreshCopy };
+export {
+  fromHook,
+  fromStatusLine,
+  targetOf,
+  statusLineText,
+  shouldRefreshCopy,
+  isIdeEntrypoint,
+  resolveHookIdentity,
+  matchIdeLock,
+  pathBelongsTo,
+};
 
 function main() {
   try {
@@ -106,15 +119,21 @@ function readStdin() {
 
 function fromHook(payload) {
   const event = payload.hook_event_name;
+  const identity = resolveHookIdentity({
+    cwd: str(payload.cwd),
+    entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT,
+    ppid: typeof process.ppid === "number" ? process.ppid : null,
+    locks: readIdeLocks(),
+  });
 
   const base = {
-    cwd: str(payload.cwd),
+    cwd: identity.cwd,
     updatedAt: Date.now(),
-    // The hook runs as a child of `claude`, so the parent pid identifies the
-    // session process. The extension checks it for liveness: hooks only fire
-    // on tool calls and turn ends, so a session waiting at the prompt emits
-    // nothing, and a timestamp alone would make it look dead.
-    pid: typeof process.ppid === "number" ? process.ppid : null,
+    // CLI: parent is the long-lived `claude` process. IDE panel: pid is always
+    // null and runtime is "ide" — the editor outlives the chat, so freshness
+    // (updatedAt) reaps the session instead.
+    pid: identity.pid,
+    runtime: identity.runtime,
   };
 
   if (event === "SessionStart") {
@@ -166,9 +185,13 @@ function fromStatusLine(payload) {
   // render, and the extension reaps sessions whose pid is gone: the card would
   // hold while a tool ran (hooks stamp the real pid) and drop to Idle the
   // moment the turn ended. `merge` leaves the field alone when it is absent.
+  //
+  // Do stamp `runtime` so an upgraded extension can tell CLI from IDE even
+  // when only the status line has fired since the plugin update.
   return {
     cwd: str(payload.workspace?.current_dir) ?? str(payload.cwd),
     updatedAt: Date.now(),
+    runtime: isIdeEntrypoint() ? "ide" : "cli",
     sessionTitle: str(payload.session_name),
     model: str(payload.model?.display_name),
     durationMs: num(cost.total_duration_ms),
@@ -398,6 +421,125 @@ function compact(value) {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
   return String(value);
+}
+
+// --- IDE vs CLI identity ---------------------------------------------------
+
+/** True when the hook is running inside Anthropic's VS Code / Cursor panel. */
+function isIdeEntrypoint(entrypoint = process.env.CLAUDE_CODE_ENTRYPOINT) {
+  return entrypoint === IDE_ENTRYPOINT;
+}
+
+/**
+ * Pick pid + cwd for a hook write.
+ *
+ * Pure so tests can inject locks without touching `~/.claude/ide`.
+ *
+ * @param {{ cwd: string | null, entrypoint: string | undefined, ppid: number | null, locks: readonly IdeLock[] }} args
+ */
+function resolveHookIdentity({ cwd, entrypoint, ppid, locks }) {
+  if (!isIdeEntrypoint(entrypoint)) {
+    return {
+      pid: typeof ppid === "number" ? ppid : null,
+      cwd: cwd ?? null,
+      runtime: "cli",
+    };
+  }
+
+  // Never stamp the IDE lock pid: Cursor/VS Code outlives the chat, and a
+  // missed SessionEnd would pin Discord on Claude until the editor quits.
+  // Null pid + runtime:"ide" → the extension reaps by updatedAt freshness.
+  const lock = matchIdeLock(locks, cwd);
+  return {
+    pid: null,
+    cwd: cwd ?? lock?.workspaceFolders?.[0] ?? null,
+    runtime: "ide",
+  };
+}
+
+/**
+ * Prefer a lock whose workspaceFolders contain `cwd`.
+ * With no cwd, accept only when exactly one alive lock exists — never guess
+ * across multiple IDE windows.
+ *
+ * @param {readonly IdeLock[]} locks
+ * @param {string | null | undefined} cwd
+ * @returns {IdeLock | null}
+ */
+function matchIdeLock(locks, cwd) {
+  const alive = locks.filter((lock) => typeof lock.pid === "number" && isProcessAlive(lock.pid));
+  if (alive.length === 0) return null;
+
+  if (cwd) {
+    return (
+      alive.find((lock) => lock.workspaceFolders.some((folder) => pathBelongsTo(cwd, folder))) ??
+      null
+    );
+  }
+
+  return alive.length === 1 ? alive[0] : null;
+}
+
+/**
+ * @typedef {{ pid: number, workspaceFolders: string[] }} IdeLock
+ */
+
+/** Read `~/.claude/ide/*.lock` files written by the Claude Code IDE extension. */
+function readIdeLocks(ideDir = IDE_DIR) {
+  let names;
+  try {
+    names = readdirSync(ideDir);
+  } catch {
+    return [];
+  }
+
+  /** @type {IdeLock[]} */
+  const out = [];
+  for (const name of names) {
+    if (!name.endsWith(".lock")) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(join(ideDir, name), "utf8"));
+      if (typeof parsed?.pid !== "number") continue;
+      const folders = Array.isArray(parsed.workspaceFolders)
+        ? parsed.workspaceFolders.filter((f) => typeof f === "string" && f.length > 0)
+        : [];
+      out.push({ pid: parsed.pid, workspaceFolders: folders });
+    } catch {
+      // Corrupt or half-written; skip.
+    }
+  }
+  return out;
+}
+
+/** Same segment-boundary rule as the extension's `belongsTo`. */
+function pathBelongsTo(cwd, folder) {
+  if (!cwd || !folder) return false;
+  let a = normalizeFsPath(cwd);
+  let b = normalizeFsPath(folder);
+  if (a === b) return true;
+  const prefix = b.endsWith(sep) ? b : b + sep;
+  return a.startsWith(prefix);
+}
+
+/** Strip Cursor's `/D:/...` Windows cwd shape before resolve. */
+function normalizeFsPath(value) {
+  let p = value;
+  if (process.platform === "win32") {
+    p = p.replace(/^[/\\]([A-Za-z]:)/, "$1");
+  }
+  let out = resolve(p);
+  if (process.platform === "win32") out = out.toLowerCase();
+  return out;
+}
+
+/** `kill(pid, 0)` throws ESRCH for a dead process without signalling it. */
+function isProcessAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return /** @type {NodeJS.ErrnoException} */ (error).code === "EPERM";
+  }
 }
 
 // --- coercion --------------------------------------------------------------

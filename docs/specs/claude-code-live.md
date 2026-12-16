@@ -78,8 +78,9 @@ inspectable, and survives both processes.
 interface SessionSidecar {
   readonly version: 1;
   readonly sessionId: string;
-  readonly pid: number | null;       // `claude` itself — the hook's `process.ppid`
-  readonly cwd: string;              // join key to a Cursor workspace folder
+  readonly pid: number | null;       // CLI: hook `process.ppid` (the `claude` binary). IDE panel: always null — the editor pid outlives the chat.
+  readonly runtime?: "cli" | "ide";  // IDE sessions reap by `updatedAt` freshness; CLI reaps when `pid` dies.
+  readonly cwd: string | null;       // join key to a Cursor workspace folder; may be filled from the IDE lock when the payload omits it
   readonly sessionTitle: string | null;   // statusLine `session_name`
   readonly model: string | null;          // `model.display_name`
   readonly startedAt: number;

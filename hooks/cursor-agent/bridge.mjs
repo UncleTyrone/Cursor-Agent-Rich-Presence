@@ -155,11 +155,12 @@ function applyPayload(payload) {
 function applyPayloadLocked(payload, conversationId, event) {
   const previous = read(conversationId);
   const now = Date.now();
-  const cwd =
+  const cwd = normalizeWindowsCwd(
     str(payload.cwd) ??
-    (Array.isArray(payload.workspace_roots) ? str(payload.workspace_roots[0]) : null) ??
-    previous?.cwd ??
-    null;
+      (Array.isArray(payload.workspace_roots) ? str(payload.workspace_roots[0]) : null) ??
+      previous?.cwd ??
+      null,
+  );
   const model = str(payload.model_id) ?? str(payload.model) ?? previous?.model ?? null;
   // Cursor often sets parent_conversation_id === conversation_id on the parent.
   // Only persist a real cross-conversation parent link.
@@ -544,6 +545,17 @@ function remove(conversationId) {
   } catch {
     // silent
   }
+}
+
+/**
+ * Cursor on Windows often emits `/D:/Projects/foo`. Leave that on disk and
+ * `path.resolve` becomes `D:\D:\Projects\foo`, so the extension never matches
+ * the workspace. Strip the leading slash before the drive letter.
+ */
+function normalizeWindowsCwd(cwd) {
+  if (!cwd) return null;
+  if (process.platform !== "win32") return cwd;
+  return cwd.replace(/^[/\\]([A-Za-z]:)/, "$1");
 }
 
 function str(value) {

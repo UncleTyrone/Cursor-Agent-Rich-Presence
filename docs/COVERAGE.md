@@ -5,7 +5,8 @@
 | Editing file | Editor provider | `editing` | |
 | Idle | Idle timers | `idle` | |
 | Claude Code terminal | Shell execution | bridge + select tests | No live tool detail |
-| Claude Code live tool | Plugin PreToolUse | `claude-live-tool` | Needs plugin |
+| Claude Code IDE panel | Plugin hooks with `runtime:"ide"` | `claudeIde.test.ts`, bridge IDE identity | Lock alone is not a session signal |
+| Claude Code live tool | Plugin PreToolUse (CLI or IDE) | `claude-live-tool` | Needs plugin; IDE reaps by freshness |
 | Claude thinking | Plugin Stop | bridge.test.mjs | |
 | Claude > Cursor Agent | Priority select | `claude-beats-cursor-agent` | |
 | Cursor Agent shell | beforeShellExecution | `cursor-agent-shell`, hooks bridge test | |

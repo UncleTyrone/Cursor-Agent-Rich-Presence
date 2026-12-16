@@ -12,11 +12,20 @@ import { log } from "../log.js";
  * heuristic. Cursor's API baseline may predate it, so it is feature-detected
  * with a terminal-name fallback.
  *
+ * Panel (VS Code/Cursor extension) sessions are covered by plugin sidecars via
+ * `ClaudeSessionProvider` — not by `~/.claude/ide/*.lock`, which lives for the
+ * whole IDE lifetime and would falsely pin Discord on Claude Code.
+ *
+ * Any shell execution (not only `claude`) refreshes `lastInputAt` for the
+ * whole run, so a long `npm run typecheck` does not flash Idle mid-command.
+ *
  * Privacy: the command line is parsed in memory, never stored, never logged
  * above trace, never sent to Discord. Only a count and a timestamp leave here.
  */
 
 const POLL_MS = 5_000;
+/** Keep Idle from winning while a terminal command is still executing. */
+const ACTIVITY_SWEEP_MS = 5_000;
 
 interface Session {
   readonly startedAt: number;
@@ -25,7 +34,10 @@ interface Session {
 export class TerminalProvider implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private readonly sessions = new Map<vscode.Terminal, Session>();
+  /** Terminals with an in-flight shell execution (any command). */
+  private readonly busy = new Set<vscode.Terminal>();
   private pollTimer: NodeJS.Timeout | undefined;
+  private activityTimer: NodeJS.Timeout | undefined;
   private usingFallback = false;
 
   constructor(
@@ -34,8 +46,10 @@ export class TerminalProvider implements vscode.Disposable {
   ) {
     this.disposables.push(
       vscode.window.onDidCloseTerminal((terminal) => {
+        this.busy.delete(terminal);
         if (this.sessions.delete(terminal)) this.commit();
         this.syncPolling();
+        this.syncActivitySweep();
       }),
       vscode.window.onDidOpenTerminal(() => this.syncPolling()),
     );
@@ -67,14 +81,24 @@ export class TerminalProvider implements vscode.Disposable {
     this.syncPolling();
   }
 
-  private onStart(event: vscode.TerminalShellExecutionStartEvent): void {
-    if (!this.config.detectClaudeCode) return;
+  private touchActivity(): void {
+    this.store.patch({ lastInputAt: Date.now() });
+  }
 
+  private onStart(event: vscode.TerminalShellExecutionStartEvent): void {
     const execution = event.execution as {
       commandLine?: { value?: string; confidence?: number };
     };
     const line = execution.commandLine?.value;
-    if (!line) return;
+
+    // Any terminal command is user activity for the whole run — not just start.
+    if (line) {
+      this.busy.add(event.terminal);
+      this.touchActivity();
+      this.syncActivitySweep();
+    }
+
+    if (!this.config.detectClaudeCode || !line) return;
 
     // Confidence `Low` (0) means the shell reported a partial line — trusting
     // it produces both misses and false hits, so defer to the name heuristic.
@@ -90,18 +114,34 @@ export class TerminalProvider implements vscode.Disposable {
   }
 
   private onEnd(event: vscode.TerminalShellExecutionEndEvent): void {
+    if (this.busy.delete(event.terminal)) {
+      this.touchActivity();
+      this.syncActivitySweep();
+    }
     if (this.sessions.delete(event.terminal)) {
       log.trace("claude code session ended");
       this.commit();
     }
   }
 
-  /** Only poll while a terminal exists, and only without shell integration. */
+  /** Heartbeat lastInputAt while any shell command is still running. */
+  private syncActivitySweep(): void {
+    const wanted = this.busy.size > 0;
+    if (wanted && !this.activityTimer) {
+      this.activityTimer = setInterval(() => this.touchActivity(), ACTIVITY_SWEEP_MS);
+    } else if (!wanted && this.activityTimer) {
+      clearInterval(this.activityTimer);
+      this.activityTimer = undefined;
+    }
+  }
+
+  /**
+   * Fallback poll: no shell start/end events, so we cannot see `npm` vs `claude`.
+   * Keep lastInputAt fresh while any terminal is focused/open, and still detect
+   * Claude by terminal name when that setting is on.
+   */
   private syncPolling(): void {
-    const wanted =
-      this.usingFallback &&
-      this.config.detectClaudeCode &&
-      vscode.window.terminals.length > 0;
+    const wanted = this.usingFallback && vscode.window.terminals.length > 0;
 
     if (wanted && !this.pollTimer) {
       this.pollTimer = setInterval(() => this.poll(), POLL_MS);
@@ -114,6 +154,18 @@ export class TerminalProvider implements vscode.Disposable {
 
   private poll(): void {
     let changed = false;
+
+    // No shell start/end on this path — do not invent activity from a focused
+    // empty prompt (that blocked Idle forever). Sticky editor + shell-
+    // integration busy tracking cover the typecheck case on modern hosts.
+
+    if (!this.config.detectClaudeCode) {
+      if (this.sessions.size > 0) {
+        this.sessions.clear();
+        this.commit();
+      }
+      return;
+    }
 
     for (const terminal of vscode.window.terminals) {
       const matches = nameMatchesCommand(terminal.name, this.config.claudeCodeCommands);
@@ -153,7 +205,9 @@ export class TerminalProvider implements vscode.Disposable {
 
   dispose(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.activityTimer) clearInterval(this.activityTimer);
     this.sessions.clear();
+    this.busy.clear();
     for (const disposable of this.disposables) disposable.dispose();
   }
 }

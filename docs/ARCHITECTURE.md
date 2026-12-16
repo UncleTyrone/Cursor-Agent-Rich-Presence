@@ -21,7 +21,7 @@ Detection is decoupled from Discord presentation. Providers only `store.patch`.
 |---|---|---|
 | Editor / git / idle | VS Code APIs | `editor`, `git`, `lastInputAt`, … |
 | Claude Code (basic) | Terminal shell execution | `claudeCode.sessions` |
-| Claude Code (live) | Plugin hooks → `~/.claude/cursor-ultimate-rich-presence/sessions/` | `claudeLive` |
+| Claude Code (live) | Plugin hooks → `~/.claude/cursor-ultimate-rich-presence/sessions/` (CLI `ppid`; IDE panel uses `runtime:"ide"` + freshness, never the editor pid) | `claudeLive` |
 | Cursor Agent (live) | `~/.cursor/hooks.json` → bridge → `~/.cursor/cursor-ultimate-rich-presence/agent-sessions/` | `cursorAgentLive` |
 | Cursor Agent (fallback) | Edit-shape heuristic | `cursorAi` only when hooks **not** installed |
 

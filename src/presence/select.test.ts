@@ -80,6 +80,30 @@ describe("select priority", () => {
     assert.equal(select(thinkingHidden, cfg), "editing");
   });
 
+  it("keeps editing for recent terminal-only activity even with no file editor", () => {
+    const s = snapshot({
+      editor: null,
+      lastInputAt: now,
+    });
+    assert.equal(select(s, config), "editing");
+  });
+
+  it("selects idle when input has timed out, with or without an editor", () => {
+    const s = snapshot({
+      editor: null,
+      lastInputAt: now - (config.idleTimeoutSeconds + 1) * 1000,
+    });
+    assert.equal(select(s, config), "idle");
+  });
+
+  it("keeps editing when an editor is sticky and input is recent", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+    });
+    assert.equal(select(s, config), "editing");
+  });
+
   it("does not treat Tab-only sidecars as Cursor Agent", () => {
     const s = snapshot({
       editor: editor(),

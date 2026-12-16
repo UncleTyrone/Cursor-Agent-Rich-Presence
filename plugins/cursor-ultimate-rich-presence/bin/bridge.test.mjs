@@ -1,6 +1,16 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { fromHook, fromStatusLine, shouldRefreshCopy, statusLineText, targetOf } from "./bridge.mjs";
+import {
+  fromHook,
+  fromStatusLine,
+  isIdeEntrypoint,
+  matchIdeLock,
+  pathBelongsTo,
+  resolveHookIdentity,
+  shouldRefreshCopy,
+  statusLineText,
+  targetOf,
+} from "./bridge.mjs";
 
 /**
  * The bridge's contract with the extension is the `activity` field, and the
@@ -49,8 +59,96 @@ describe("activity lifecycle", () => {
   });
 
   it("carries the parent pid, which is how the extension reaps dead sessions", () => {
-    const out = fromHook({ ...base, hook_event_name: "Stop" });
-    assert.equal(out.pid, process.ppid);
+    const previous = process.env.CLAUDE_CODE_ENTRYPOINT;
+    delete process.env.CLAUDE_CODE_ENTRYPOINT;
+    try {
+      const out = fromHook({ ...base, hook_event_name: "Stop" });
+      assert.equal(out.pid, process.ppid);
+      assert.equal(out.runtime, "cli");
+    } finally {
+      if (previous === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
+      else process.env.CLAUDE_CODE_ENTRYPOINT = previous;
+    }
+  });
+
+  it("persists runtime ide on panel hooks so the extension can reap by freshness", () => {
+    const previous = process.env.CLAUDE_CODE_ENTRYPOINT;
+    process.env.CLAUDE_CODE_ENTRYPOINT = "claude-vscode";
+    try {
+      const out = fromHook({ ...base, hook_event_name: "Stop" });
+      assert.equal(out.pid, null);
+      assert.equal(out.runtime, "ide");
+    } finally {
+      if (previous === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
+      else process.env.CLAUDE_CODE_ENTRYPOINT = previous;
+    }
+  });
+});
+
+describe("IDE vs CLI identity", () => {
+  it("recognizes the VS Code panel entrypoint", () => {
+    assert.equal(isIdeEntrypoint("claude-vscode"), true);
+    assert.equal(isIdeEntrypoint("cli"), false);
+    assert.equal(isIdeEntrypoint(undefined), false);
+  });
+
+  it("keeps CLI hooks on process.ppid", () => {
+    const out = resolveHookIdentity({
+      cwd: "/w",
+      entrypoint: "cli",
+      ppid: 4242,
+      locks: [{ pid: process.pid, workspaceFolders: ["/w"] }],
+    });
+    assert.deepEqual(out, { pid: 4242, cwd: "/w", runtime: "cli" });
+  });
+
+  it("never stamps an IDE lock or hook parent pid — freshness reaps the session", () => {
+    const out = resolveHookIdentity({
+      cwd: "/w/src",
+      entrypoint: "claude-vscode",
+      ppid: 9999,
+      locks: [{ pid: process.pid, workspaceFolders: ["/w"] }],
+    });
+    assert.deepEqual(out, { pid: null, cwd: "/w/src", runtime: "ide" });
+  });
+
+  it("fills cwd from the IDE lock when the payload omits it and only one lock is alive", () => {
+    const out = resolveHookIdentity({
+      cwd: null,
+      entrypoint: "claude-vscode",
+      ppid: 9999,
+      locks: [{ pid: process.pid, workspaceFolders: ["/w"] }],
+    });
+    assert.deepEqual(out, { pid: null, cwd: "/w", runtime: "ide" });
+  });
+
+  it("does not guess cwd across multiple IDE locks when payload cwd is missing", () => {
+    const out = resolveHookIdentity({
+      cwd: null,
+      entrypoint: "claude-vscode",
+      ppid: 9999,
+      locks: [
+        { pid: process.pid, workspaceFolders: ["/a"] },
+        { pid: process.pid, workspaceFolders: ["/b"] },
+      ],
+    });
+    assert.deepEqual(out, { pid: null, cwd: null, runtime: "ide" });
+  });
+
+  it("matchIdeLock prefers the workspace that contains cwd and never falls back", () => {
+    const locks = [
+      { pid: process.pid, workspaceFolders: ["/other"] },
+      { pid: process.pid, workspaceFolders: ["/w"] },
+    ];
+    const matched = matchIdeLock(locks, "/w/src");
+    assert.ok(matched);
+    assert.deepEqual(matched.workspaceFolders, ["/w"]);
+    assert.equal(matchIdeLock(locks, "/nope"), null);
+  });
+
+  it("pathBelongsTo compares on a segment boundary", () => {
+    assert.equal(pathBelongsTo("/w/app/src", "/w/app"), true);
+    assert.equal(pathBelongsTo("/w/app2", "/w/app"), false);
   });
 });
 
@@ -58,7 +156,16 @@ describe("fromStatusLine", () => {
   it("never writes a pid — its own parent is a shell that is about to exit", () => {
     // Stamping it here reaped the session between turns: hooks kept the real
     // pid while a tool ran, and the next status line replaced it with a corpse.
-    assert.equal("pid" in fromStatusLine({ session_name: "s", workspace: { current_dir: "/w" } }), false);
+    const previous = process.env.CLAUDE_CODE_ENTRYPOINT;
+    delete process.env.CLAUDE_CODE_ENTRYPOINT;
+    try {
+      const out = fromStatusLine({ session_name: "s", workspace: { current_dir: "/w" } });
+      assert.equal("pid" in out, false);
+      assert.equal(out.runtime, "cli");
+    } finally {
+      if (previous === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
+      else process.env.CLAUDE_CODE_ENTRYPOINT = previous;
+    }
   });
 });
 

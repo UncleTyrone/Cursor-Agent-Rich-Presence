@@ -5,7 +5,11 @@ import * as path from "node:path";
 import type { Config } from "../config.js";
 import type { ClaudeLiveState, Store } from "../state.js";
 import { debounce } from "../util/throttle.js";
-import { belongsTo } from "../util/paths.js";
+import {
+  isClaudeSidecarLive,
+  readIdeLocks,
+  sidecarBelongsToWorkspace,
+} from "../util/claudeIde.js";
 import { log } from "../log.js";
 
 /**
@@ -15,6 +19,10 @@ import { log } from "../log.js";
  * through Claude Code's own commands, so there is no configuration here to
  * write, back up, or repair.
  *
+ * Covers both the CLI (`claude` in a terminal) and the Claude Code VS Code /
+ * Cursor panel — the bridge stamps an IDE lock pid for panel sessions so we
+ * do not reap them as dead hook parents.
+ *
  * Supersedes `terminal.ts` when a sidecar matches the active workspace;
  * `terminal.ts` remains the fallback for anyone without the plugin.
  */
@@ -23,11 +31,9 @@ const SIDECAR_VERSION = 1;
 const DEBOUNCE_MS = 250;
 const SWEEP_MS = 10_000;
 /**
- * Fallback reaping age, used only when a sidecar carries no pid.
- *
- * It is generous on purpose: hooks fire on tool calls and turn ends, so a
- * session waiting at the prompt writes nothing for as long as the user takes
- * to type. Treating quiet as dead would drop the presence mid-session.
+ * Fallback reaping age for ambiguous legacy sidecars. Explicit CLI sessions
+ * reap when `pid` dies; explicit IDE sessions use `IDE_STALE_MS` (30m) so a
+ * missed SessionEnd cannot pin Discord on Claude for hours.
  */
 const STALE_MS = 6 * 60 * 60 * 1000;
 
@@ -36,6 +42,8 @@ interface Sidecar {
   readonly sessionId: string;
   readonly pid: number | null;
   readonly cwd: string | null;
+  /** `"ide"` for Claude Code panel sessions; omitted/cli for the terminal CLI. */
+  readonly runtime?: string | null;
   readonly sessionTitle: string | null;
   readonly model: string | null;
   readonly startedAt: number;
@@ -117,11 +125,12 @@ export class ClaudeSessionProvider implements vscode.Disposable {
 
     const folder = this.workspacePath();
     const now = Date.now();
+    const locks = readIdeLocks();
 
     let best: Sidecar | undefined;
     for (const sidecar of this.readAll()) {
-      if (!isLive(sidecar, now)) continue;
-      if (folder && !belongsTo(sidecar.cwd, folder)) continue;
+      if (!isClaudeSidecarLive(sidecar, now, STALE_MS, locks, folder)) continue;
+      if (!sidecarBelongsToWorkspace(sidecar.cwd, folder, locks)) continue;
       // Most recently updated wins when one workspace has several sessions.
       if (!best || sidecar.updatedAt > best.updatedAt) best = sidecar;
     }
@@ -168,29 +177,6 @@ export class ClaudeSessionProvider implements vscode.Disposable {
   dispose(): void {
     this.stop();
     for (const disposable of this.disposables) disposable.dispose();
-  }
-}
-
-/**
- * Is the session behind this sidecar still running?
- *
- * A hard-killed `claude` never runs SessionEnd, so a stale file has to be
- * reaped somehow — but an idle session is indistinguishable from a dead one by
- * timestamp alone. The pid settles it; the age check is only for sidecars
- * written by a plugin version that didn't record one.
- */
-function isLive(sidecar: Sidecar, now: number): boolean {
-  if (typeof sidecar.pid === "number") return isAlive(sidecar.pid);
-  return now - sidecar.updatedAt <= STALE_MS;
-}
-
-/** `kill(pid, 0)` throws ESRCH for a dead process without signalling it. */
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
   }
 }
 

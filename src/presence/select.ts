@@ -50,10 +50,13 @@ export function select(snapshot: Snapshot, config: Config): ActivityKind {
         if (isCursorAgentActive(snapshot, config)) return "cursorAi";
         break;
       case "editing":
-        if (snapshot.editor && !idle) return "editing";
+        // No file editor is fine — terminal-only work (typecheck, etc.) still
+        // refreshes lastInputAt, and forcing Idle here made Discord's 15s
+        // coalesce park Idle on the card for the whole command.
+        if (!idle) return "editing";
         break;
       case "idle":
-        if (idle || !snapshot.editor) return "idle";
+        if (idle) return "idle";
         break;
     }
   }

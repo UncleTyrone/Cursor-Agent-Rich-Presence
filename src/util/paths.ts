@@ -1,6 +1,28 @@
 import * as path from "node:path";
 
 /**
+ * Normalize a filesystem path for comparison.
+ *
+ * Cursor hooks on Windows often emit cwd as `/D:/Projects/foo` (drive letter
+ * with a leading slash). `path.resolve` then yields `D:\D:\Projects\foo`, which
+ * never matches the workspace `D:\Projects\foo` — Agent presence is filtered
+ * out and Discord sticks on the last sticky editor file.
+ */
+export function normalizeFsPath(value: string): string {
+  let p = value;
+  if (process.platform === "win32") {
+    // `/D:/...` or `\D:\...` → `D:/...`
+    // `/D:/Projects/foo` → `D:/Projects/foo` (Cursor hook cwd shape on Windows).
+    p = p.replace(/^[/\\]([A-Za-z]:)/, "$1");
+  }
+  let resolved = path.resolve(p);
+  if (process.platform === "win32") {
+    resolved = resolved.toLowerCase();
+  }
+  return resolved;
+}
+
+/**
  * Is `cwd` inside `folder`?
  *
  * Claude Code's working directory may be the workspace root or any
@@ -12,12 +34,8 @@ import * as path from "node:path";
  */
 export function belongsTo(cwd: string | null | undefined, folder: string): boolean {
   if (!cwd) return false;
-  let a = path.resolve(cwd);
-  let b = path.resolve(folder);
-  if (process.platform === "win32") {
-    a = a.toLowerCase();
-    b = b.toLowerCase();
-  }
+  const a = normalizeFsPath(cwd);
+  const b = normalizeFsPath(folder);
   if (a === b) return true;
   const prefix = b.endsWith(path.sep) ? b : b + path.sep;
   return a.startsWith(prefix);

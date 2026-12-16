@@ -31,4 +31,12 @@ describe("belongsTo", () => {
     assert.equal(belongsTo("D:\\Work\\App\\src", "d:\\work\\app"), true);
     assert.equal(belongsTo("D:\\Work\\App2", "d:\\work\\app"), false);
   });
+
+  it("matches Cursor's /D:/cwd shape on Windows", { skip: process.platform !== "win32" }, () => {
+    // Without this, path.resolve turns /D:/foo into D:\D:\foo and Agent
+    // presence never matches the workspace — Discord sticks on editing.
+    assert.equal(belongsTo("/D:/Projects/Cursor2Discord", "D:\\Projects\\Cursor2Discord"), true);
+    assert.equal(belongsTo("/D:/Projects/Cursor2Discord/src", "D:\\Projects\\Cursor2Discord"), true);
+    assert.equal(belongsTo("/D:/Projects/Other", "D:\\Projects\\Cursor2Discord"), false);
+  });
 });

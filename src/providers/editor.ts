@@ -8,10 +8,20 @@ import type { EditorState, Store } from "../state.js";
  *
  * Only `file` and `untitled` URIs count. vscord renders output panels, git
  * diffs and webviews as garbage file names; ignoring them is the fix.
+ *
+ * When focus moves to a terminal, Claude panel, or other non-file surface,
+ * `activeTextEditor` becomes undefined. Clearing presence to Idle for that
+ * is wrong — Discord's ~15s coalesce then parks Idle on the card until the
+ * next rate-limited update. Keep the last real file editor until that
+ * document is actually closed.
  */
 export class EditorProvider implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private lastPath: string | undefined;
+  /** Last file/untitled editor worth showing on Discord. */
+  private lastKnown: EditorState | null = null;
+  /** URI behind `lastKnown`, used to decide when the sticky editor expires. */
+  private lastKnownUri: string | undefined;
 
   constructor(
     private readonly store: Store,
@@ -29,6 +39,11 @@ export class EditorProvider implements vscode.Disposable {
           this.refresh();
         }
       }),
+      vscode.workspace.onDidCloseTextDocument((document) => {
+        if (this.lastKnownUri && document.uri.toString() === this.lastKnownUri) {
+          this.refresh();
+        }
+      }),
       vscode.languages.onDidChangeDiagnostics(() => this.refresh()),
     );
 
@@ -42,14 +57,45 @@ export class EditorProvider implements vscode.Disposable {
 
   refresh(): void {
     const editor = vscode.window.activeTextEditor;
-    const next = editor ? this.describe(editor) : null;
+    const described = editor ? this.describe(editor) : null;
 
+    if (described && editor) {
+      this.lastKnown = described;
+      this.lastKnownUri = editor.document.uri.toString();
+    } else if (this.lastKnown && !this.lastKnownStillOpen()) {
+      this.lastKnown = null;
+      this.lastKnownUri = undefined;
+    }
+
+    const next = described ?? this.lastKnown;
     const changedFile = next?.relPath !== this.lastPath;
     this.lastPath = next?.relPath;
 
     this.store.patch(
       changedFile ? { editor: next, fileOpenedAt: Date.now() } : { editor: next },
     );
+  }
+
+  /** True while the document we last advertised is still open somewhere. */
+  private lastKnownStillOpen(): boolean {
+    if (!this.lastKnownUri) return false;
+
+    if (
+      vscode.workspace.textDocuments.some((d) => d.uri.toString() === this.lastKnownUri)
+    ) {
+      return true;
+    }
+
+    for (const group of vscode.window.tabGroups.all) {
+      for (const tab of group.tabs) {
+        const input = tab.input;
+        if (input instanceof vscode.TabInputText && input.uri.toString() === this.lastKnownUri) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   private describe(editor: vscode.TextEditor): EditorState | null {

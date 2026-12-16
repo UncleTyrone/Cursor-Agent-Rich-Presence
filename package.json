@@ -2,7 +2,7 @@
   "name": "ultimate-rich-presence",
   "displayName": "Cursor Ultimate Rich Presence",
   "description": "Rich Presence for Cursor — editing, Cursor Agent (hooks), and Claude Code live activity with parallel-op rotation.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "publisher": "UncleTyrone",
   "license": "MIT",
   "engines": {

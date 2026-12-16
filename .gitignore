@@ -2,3 +2,5 @@ node_modules
 dist
 *.vsix
 .env
+tmp-presence-live/
+tmp-claude-presence-live/

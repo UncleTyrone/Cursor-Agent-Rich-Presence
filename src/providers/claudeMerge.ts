@@ -43,10 +43,10 @@ export function isClaudeActivityBusy(
 }
 
 /**
- * Keep rooted workspace sessions, plus null-cwd busy orphans only while a
- * **busy** rooted sibling is live nearby in time. An idle rooted sidecar that
- * merely survives IDE_STALE must not pull every global Task agent into this
- * workspace (Cursor requires same-parent kinship; Claude has no parent id).
+ * Keep rooted workspace sessions. Null-cwd busy orphans are adopted only when
+ * they share a CLI `pid` with a busy rooted session (same Claude process Task
+ * agents). Time proximity alone is not kinship — sidecars are global, so a
+ * busy project A must not pull Task agents from project B.
  */
 export function filterClaudeSidecarsForWorkspace(
   sidecars: readonly ClaudeSidecarLike[],
@@ -65,11 +65,20 @@ export function filterClaudeSidecarsForWorkspace(
   const busyRooted = rooted.filter((s) => isClaudeActivityBusy(s.activity));
   if (busyRooted.length === 0) return rooted;
 
+  const rootedPids = new Set(
+    busyRooted
+      .map((s) => s.pid)
+      .filter((p): p is number => typeof p === "number"),
+  );
+  if (rootedPids.size === 0) return rooted;
+
   const anchor = Math.max(...busyRooted.map((s) => s.updatedAt));
   const orphanBusy = live.filter(
     (s) =>
       !rootedIds.has(s.sessionId) &&
       !s.cwd &&
+      typeof s.pid === "number" &&
+      rootedPids.has(s.pid) &&
       isClaudeActivityBusy(s.activity) &&
       Math.abs(anchor - s.updatedAt) <= CLAUDE_ORPHAN_CLUSTER_MS,
   );

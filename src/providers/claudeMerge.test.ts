@@ -32,8 +32,12 @@ describe("mergeClaudeLive", () => {
   it("THE BUG: must keep all parallel Claude agents, not only the freshest", () => {
     // Matches the Discord failure: UI had 3 agents, card showed only
     // "Claude Code — running a command sleep" because scan kept max(updatedAt).
+    // Null-cwd Task orphans need the same CLI pid as a busy rooted sibling.
+    // Shared pid = same Claude process (IDE sidecars stay live via freshness).
+    const cliPid = 42_424;
     const writer = side({
       sessionId: "agent-writer",
+      pid: cliPid,
       updatedAt: now - 2_000,
       activity: {
         tool: "Write",
@@ -44,6 +48,7 @@ describe("mergeClaudeLive", () => {
     });
     const searcher = side({
       sessionId: "agent-searcher",
+      pid: cliPid,
       cwd: null, // Task agents often omit cwd
       updatedAt: now - 500,
       activity: {
@@ -55,6 +60,7 @@ describe("mergeClaudeLive", () => {
     });
     const shell = side({
       sessionId: "agent-shell",
+      pid: cliPid,
       updatedAt: now,
       activity: {
         tool: "Bash",
@@ -116,8 +122,10 @@ describe("mergeClaudeLive", () => {
   });
 
   it("keeps title/tokens/startedAt from rooted parent, not freshest Task orphan", () => {
+    const cliPid = 99_001;
     const parent = side({
       sessionId: "parent",
+      pid: cliPid,
       cwd: folder,
       startedAt: now - 120_000,
       updatedAt: now - 1_000,
@@ -133,6 +141,7 @@ describe("mergeClaudeLive", () => {
     });
     const orphan = side({
       sessionId: "task-orphan",
+      pid: cliPid,
       cwd: null,
       startedAt: now - 2_000,
       updatedAt: now,
@@ -153,5 +162,36 @@ describe("mergeClaudeLive", () => {
     assert.equal(live.tokens?.input, 15500);
     assert.equal(live.startedAt, now - 120_000);
     assert.equal(live.model, "Opus");
+  });
+
+  it("busy rooted must not adopt a foreign null-cwd orphan without shared pid", () => {
+    const rooted = side({
+      sessionId: "project-a",
+      pid: 111,
+      cwd: folder,
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now,
+      },
+    });
+    const foreign = side({
+      sessionId: "project-b-task",
+      pid: 222,
+      cwd: null,
+      updatedAt: now,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "sleep",
+        since: now,
+      },
+    });
+    const live = mergeClaudeLive([rooted, foreign], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 1);
+    assert.equal(live.concurrent[0]?.sessionId, "project-a");
   });
 });

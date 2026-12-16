@@ -168,9 +168,15 @@ export function resolveVariables(
     // Discord renders one counting timer, which the Claude session owns. Both
     // durations are still wanted on the card, so they are also plain text.
     // `sessionStartedAt` is extension activation, which is `onStartupFinished`
-    // — within a second or two of Cursor launching.
+    // — within a second or two of Cursor launching. Clamp Claude's clock the
+    // same way as build.startTimestamp so leftover sidecars cannot show 1h
+    // after a fresh Cursor boot.
     cursorUptime: duration(now - snapshot.sessionStartedAt),
-    claudeUptime: claudeLive ? duration(now - claudeLive.startedAt) : null,
+    claudeUptime: claudeLive
+      ? duration(
+          now - Math.max(claudeLive.startedAt, snapshot.sessionStartedAt),
+        )
+      : null,
     agentActivity,
     agentTool: focused?.tool ?? null,
     agentVerb: focused?.verb ?? null,

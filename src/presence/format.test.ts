@@ -147,6 +147,14 @@ describe("token summary and durations", () => {
     assert.equal(format("{cursorUptime}/{claudeUptime}", s, config, now), "3h 0m/1h 3m");
   });
 
+  it("THE BUG: claudeUptime clamps to Cursor boot after leftover sidecars", () => {
+    const s = snapshot({
+      sessionStartedAt: now - 2 * 60_000,
+      claudeLive: live({ startedAt: now - 90 * 60_000 }),
+    });
+    assert.equal(format("{claudeUptime}", s, config, now), "2m");
+  });
+
   it("has no claude uptime without a live session", () => {
     assert.equal(format("{claudeUptime}", snapshot(), config, now), "");
   });

@@ -46,12 +46,37 @@ describe("claude code payload", () => {
     });
   });
 
-  it("counts from the session start, not from when the extension noticed", () => {
+  it("counts from first Claude prompt when it is after Cursor boot", () => {
+    const boot = now - 10 * 60_000;
+    const firstPrompt = now - 3 * 60_000;
     const s = snapshot({
+      sessionStartedAt: boot,
+      claudeLive: live({ startedAt: firstPrompt }),
+      claudeCode: { sessions: 1, since: firstPrompt },
+    });
+    assert.equal(build(s, config)!.startTimestamp, firstPrompt);
+  });
+
+  it("THE BUG: leftover Claude startedAt cannot predate Cursor boot", () => {
+    // Live disk: session startedAt ~18h ago, updatedAt fresh after reboot.
+    // Editing showed ~2m (sessionStartedAt); Claude card jumped to 1h+.
+    const boot = now - 2 * 60_000;
+    const s = snapshot({
+      sessionStartedAt: boot,
       claudeLive: live({ startedAt: now - 90 * 60_000 }),
       claudeCode: { sessions: 1, since: now - 60_000 },
     });
-    assert.equal(build(s, config)!.startTimestamp, now - 90 * 60_000);
+    assert.equal(build(s, config)!.startTimestamp, boot);
+  });
+
+  it("THE BUG: leftover Cursor Agent startedAt cannot predate Cursor boot", () => {
+    const boot = now - 2 * 60_000;
+    const s = snapshot({
+      sessionStartedAt: boot,
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({ startedAt: now - 17 * 60 * 60_000 }),
+    });
+    assert.equal(build(s, config)!.startTimestamp, boot);
   });
 
   it("shows Claude thinking mid-turn when activity is thinking", () => {
@@ -259,9 +284,11 @@ describe("other states", () => {
   });
 
   it("keeps Cursor Agent elapsed timer on session start under parallel rotation", () => {
+    const boot = now - 180_000;
     const sessionStart = now - 120_000;
     const s = snapshot({
       editor: editor(),
+      sessionStartedAt: boot,
       cursorHooksInstalled: true,
       cursorAgentLive: agentLive({
         startedAt: sessionStart,

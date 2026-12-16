@@ -84,7 +84,8 @@ describe("activity lifecycle", () => {
   });
 
   it("THE BUG: short tools keep activity on PostToolUse (Discord coalesce)", () => {
-    // Old bridge wiped to thinking → Write/Grep never survived coalesce; only sleep did.
+    // Omit activity so merge keeps PreToolUse; remove the op so Write→Grep
+    // does not stack into a false "N agents" party.
     const out = fromHook({
       ...base,
       hook_event_name: "PostToolUse",
@@ -92,7 +93,31 @@ describe("activity lifecycle", () => {
       tool_use_id: "toolu_edit",
     });
     assert.equal(out.activity, undefined, "omit activity so merge keeps PreToolUse tool");
-    assert.equal(out.operationPatch, undefined);
+    assert.deepEqual(out.operationPatch, { remove: "toolu_edit" });
+  });
+
+  it("THE BUG: PreToolUse clears prior short-tool ops (Cursor main-op parity)", () => {
+    let ops = applyOperationPatch(
+      {},
+      fromHook({
+        ...base,
+        hook_event_name: "PreToolUse",
+        tool_name: "Write",
+        tool_input: { file_path: "/w/a.ts" },
+        tool_use_id: "toolu_w",
+      }).operationPatch,
+    );
+    ops = applyOperationPatch(
+      ops,
+      fromHook({
+        ...base,
+        hook_event_name: "PreToolUse",
+        tool_name: "Grep",
+        tool_input: { pattern: "foo" },
+        tool_use_id: "toolu_g",
+      }).operationPatch,
+    );
+    assert.deepEqual(Object.keys(ops), ["toolu_g"]);
   });
 
   it("ends real Bash/Shell to thinking so long commands do not stick", () => {

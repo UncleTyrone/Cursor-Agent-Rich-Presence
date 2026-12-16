@@ -1,7 +1,11 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import { TOOL_HOLD_MS } from "../presence/toolHold.js";
-import { mergeClaudeLive, type ClaudeSidecarLike } from "./claudeMerge.js";
+import {
+  claudeSidecarPartySlots,
+  mergeClaudeLive,
+  type ClaudeSidecarLike,
+} from "./claudeMerge.js";
 
 const now = 1_000_000;
 const folder = "D:/Projects/Cursor2Discord";
@@ -700,21 +704,89 @@ describe("mergeClaudeLive", () => {
   });
 
   it("THE BUG: short-tool activity expires after hold so writing does not stick until Stop", () => {
-    // PostToolUse keeps Write for coalesce but refreshes updatedAt; after
-    // TOOL_HOLD_MS Discord must flip to thinking (not stale writing forever).
+    // PostToolUse removes the op but keeps Write activity; after TOOL_HOLD_MS
+    // from since → thinking. updatedAt may stay fresh via statusline.
     const writer = side({
       sessionId: "writer",
-      updatedAt: now - TOOL_HOLD_MS - 100,
+      updatedAt: now,
       activity: {
         tool: "Write",
         verb: "writing",
         target: "a.ts",
         since: now - TOOL_HOLD_MS - 5_000,
       },
+      operations: {},
     });
     const live = mergeClaudeLive([writer], folder, [], now, staleMs);
     assert.ok(live);
     assert.equal(live.activity?.tool, null);
     assert.equal(live.activity?.verb, "thinking");
+  });
+
+  it("THE BUG: statusline-fresh updatedAt does not expire an in-flight short tool", () => {
+    const writer = side({
+      sessionId: "writer",
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now - TOOL_HOLD_MS - 5_000,
+      },
+      operations: {
+        toolu_w: {
+          id: "toolu_w",
+          kind: "tool",
+          tool: "Write",
+          verb: "writing",
+          target: "a.ts",
+          since: now - TOOL_HOLD_MS - 5_000,
+        },
+      },
+    });
+    const live = mergeClaudeLive([writer], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.activity?.tool, "Write");
+    assert.equal(live.concurrent.length, 1);
+  });
+
+  it("THE BUG: stacked finished short-tool ops do not become N party slots", () => {
+    // Old bridge left every Write/Grep row in operations for the whole turn.
+    // expire must not map them to N thinking agents.
+    const stacked = side({
+      sessionId: "seq",
+      updatedAt: now,
+      activity: {
+        tool: "Grep",
+        verb: "searching",
+        target: "foo",
+        since: now - 100,
+      },
+      operations: {
+        toolu_w: {
+          id: "toolu_w",
+          kind: "tool",
+          tool: "Write",
+          verb: "writing",
+          target: "a.ts",
+          since: now - TOOL_HOLD_MS - 8_000,
+        },
+        toolu_g: {
+          id: "toolu_g",
+          kind: "tool",
+          tool: "Grep",
+          verb: "searching",
+          target: "foo",
+          since: now - 100,
+        },
+      },
+    });
+    assert.equal(claudeSidecarPartySlots(stacked), 2);
+    // After hold, bridge should have removed toolu_w; with both still present
+    // party is 2 — clearToolOps / PostToolUse remove is what fixes production.
+    // Mapping to thinking would still be 2 busy rows; ensure Grep stays one focus.
+    const live = mergeClaudeLive([stacked], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.activity?.tool, "Grep");
   });
 });

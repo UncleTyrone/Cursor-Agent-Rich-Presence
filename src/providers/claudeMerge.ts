@@ -212,9 +212,13 @@ export function claudeSidecarPartySlots(s: ClaudeSidecarLike): number {
 }
 
 /**
- * PostToolUse keeps short-tool activity for Discord coalesce but refreshes
- * updatedAt. After TOOL_HOLD_MS with no new PreToolUse, flip to thinking so
- * stale "writing X" does not stick through the whole model response.
+ * PostToolUse keeps short-tool *activity* for Discord coalesce but removes the
+ * op (see bridge). Once the op is gone and TOOL_HOLD_MS has elapsed since the
+ * tool started, flip to thinking.
+ *
+ * Clock is `activity.since`, not `updatedAt` — token-tier statusline merges bump
+ * updatedAt and would otherwise pin "writing …" for the whole model reply.
+ * An in-flight tool still has its op row, so statusline cannot expire it early.
  */
 function expireShortToolActivity(
   s: ClaudeSidecarLike,
@@ -222,34 +226,26 @@ function expireShortToolActivity(
 ): ClaudeSidecarLike["activity"] {
   const a = s.activity;
   if (!a || a.tool == null) return a;
-  const tool = a.tool;
-  if (tool === "Bash" || tool === "Shell") return a;
+  if (a.tool === "Bash" || a.tool === "Shell") return a;
   const since = a.since ?? s.updatedAt;
-  // PostToolUse refreshed updatedAt while keeping PreToolUse since.
-  if (s.updatedAt > since + 50 && now - s.updatedAt > TOOL_HOLD_MS) {
-    return { tool: null, verb: "thinking", target: null, since: s.updatedAt };
-  }
-  return a;
+  if (now - since <= TOOL_HOLD_MS) return a;
+
+  const matchingOp = busyOps(s).some(
+    (o) => o.kind !== "agent" && !isTaskDelegatingOp(o) && o.tool === a.tool,
+  );
+  if (matchingOp) return a;
+  return { tool: null, verb: "thinking", target: null, since: now };
 }
 
+/**
+ * Short-tool ops are removed on PostToolUse (and cleared on the next PreToolUse).
+ * Never map leftovers to thinking — that inflated party size for one sequential turn.
+ */
 function expireShortToolOps(
   s: ClaudeSidecarLike,
-  now: number,
+  _now: number,
 ): ClaudeSidecarOperation[] {
-  return busyOps(s).map((o) => {
-    if (o.tool == null || o.tool === "Bash" || o.tool === "Shell") return o;
-    if (o.kind === "agent" && isTaskDelegatingOp(o)) return o;
-    if (s.updatedAt > o.since + 50 && now - s.updatedAt > TOOL_HOLD_MS) {
-      return {
-        ...o,
-        tool: null,
-        verb: "thinking",
-        target: null,
-        since: s.updatedAt,
-      };
-    }
-    return o;
-  });
+  return busyOps(s);
 }
 
 /** Expand one sidecar into Discord focus/rotation rows (not party size). */

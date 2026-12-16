@@ -164,6 +164,14 @@ function applyOperationPatch(operations, patch) {
     }
     next = kept;
   }
+  // Cursor parity: a new parent tool replaces prior short-tool rows so Write→Grep
+  // does not stack into a false "N agents" party. Keep Task placeholders + agents.
+  if (patch.clearToolOps) {
+    for (const [id, op] of Object.entries(next)) {
+      if (!op || op.kind === "agent" || isTaskDelegatingOp(op)) continue;
+      delete next[id];
+    }
+  }
   if (patch.remove) delete next[patch.remove];
   if (patch.upsert && patch.upsert.id) {
     next[patch.upsert.id] = {
@@ -270,8 +278,10 @@ function fromHook(payload) {
     // Keep Task/Agent placeholders for the whole parallel run. Removing them on
     // PostToolUse before every subagent hooked made Discord flap 3→2→1 (slots
     // disappeared while Claude UI still showed 3 agents). Stop/Interrupt clears.
-    // Short tools: omit activity + operationPatch so merge keeps PreToolUse.
-    return base;
+    // Short parent tools: omit activity so merge keeps PreToolUse for Discord
+    // coalesce, but remove the op so Write→Grep does not stack into "N agents".
+    if (agent || tool === "Task" || tool === "Agent") return base;
+    return { ...base, operationPatch: id ? { remove: id } : undefined };
   }
 
   // Turn ended. THE BUG: Stop used to `clear: true` all operations — when the
@@ -303,13 +313,19 @@ function fromHook(payload) {
       target: targetOf(payload.tool_input, tool),
       since,
     };
+    const kind = operationKind(payload);
     return {
       ...base,
       activity,
       operationPatch: {
+        // Parent tools replace prior short-tool rows (Cursor main-op filter).
+        // Agents/Tasks must not wipe sibling workers or spawn placeholders.
+        ...(kind === "tool" && tool !== "Task" && tool !== "Agent"
+          ? { clearToolOps: true }
+          : {}),
         upsert: {
           id: operationId(payload),
-          kind: operationKind(payload),
+          kind,
           tool: activity.tool,
           verb: activity.verb,
           target: activity.target,

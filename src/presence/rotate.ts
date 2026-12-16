@@ -18,7 +18,7 @@ export interface Rotatable {
 export function focusOperation<T extends Rotatable>(
   operations: readonly T[],
   now: number,
-  intervalMs: number = 15_000,
+  intervalMs: number = 5_000,
 ): T | null {
   if (operations.length === 0) return null;
   if (operations.length === 1) return operations[0]!;

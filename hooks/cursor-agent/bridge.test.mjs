@@ -184,6 +184,21 @@ describe("cursor agent bridge", () => {
     assert.equal(targetOf({ hook_event_name: "preToolUse" }, "mcp:browser_navigate"), "browser_navigate");
   });
 
+  it("collapses Cursor dump image paths to a human target", () => {
+    assert.equal(
+      targetOf(
+        {
+          hook_event_name: "preToolUse",
+          tool_input: {
+            path: "C:\\Users\\Jeff\\.cursor\\projects\\x\\assets\\image-976bb351-4b8a-42a6-863b-afb154c072de.png",
+          },
+        },
+        "Write",
+      ),
+      "an image",
+    );
+  });
+
   it("uses stable hashed sidecar paths (no id collision / empty strip)", () => {
     const a = pathFor("a.b:c");
     const b = pathFor("a_b_c");

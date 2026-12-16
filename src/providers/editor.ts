@@ -11,7 +11,7 @@ import type { EditorState, Store } from "../state.js";
  *
  * When focus moves to a terminal, Claude panel, or other non-file surface,
  * `activeTextEditor` becomes undefined. Clearing presence to Idle for that
- * is wrong — Discord's ~15s coalesce then parks Idle on the card until the
+ * is wrong — Discord's coalesce then parks Idle on the card until the
  * next rate-limited update. Keep the last real file editor until that
  * document is actually closed.
  */

@@ -50,3 +50,19 @@ export function redactIfSecret(value: string | null | undefined): string | null 
   if (!value) return null;
   return SECRETISH.test(value) ? null : value;
 }
+
+/**
+ * Humanize Agent file targets for Discord. Cursor often hands us dump paths
+ * like `image-<uuid>.png` — showing that raw string is worse than the verb alone.
+ */
+export function displayFileTarget(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (SECRETISH.test(value)) return null;
+  const name = basename(value);
+  if (/^image-[0-9a-f]{8}-[0-9a-f-]+\.(png|jpe?g|gif|webp)$/i.test(name)) return "an image";
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(name)) {
+    return "a file";
+  }
+  if (/\.tmp$/i.test(name) || name.endsWith(".json.lock")) return null;
+  return name || null;
+}

@@ -52,7 +52,7 @@ describe("applyHookEvent", () => {
     assert.equal(held.operations[0]!.target, "a.ts");
   });
 
-  it("switches to thinking on stop", () => {
+  it("clears ops on stop so Discord does not show thinking between turns", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -64,8 +64,7 @@ describe("applyHookEvent", () => {
     assert.ok(state && state !== "delete");
     state = applyHookEvent(state, { ...base, hook_event_name: "stop" }, 3, 1);
     assert.ok(state && state !== "delete");
-    assert.equal(state.operations[0]!.verb, "thinking");
-    assert.equal(state.operations[0]!.phase, "thinking");
+    assert.equal(state.operations.length, 0);
   });
 
   it("tracks parallel subagents", () => {
@@ -282,9 +281,7 @@ describe("applyHookEvent", () => {
     assert.ok(state && state !== "delete");
     state = applyHookEvent(state, { ...base, hook_event_name: "stop" }, 4);
     assert.ok(state && state !== "delete");
-    assert.equal(state.operations.length, 1);
-    assert.equal(state.operations[0]!.phase, "thinking");
-    assert.equal(state.operations[0]!.id, "c1:main");
+    assert.equal(state.operations.length, 0);
   });
 
   it("does not force thinking on afterAgentThought", () => {

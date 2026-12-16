@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import { clampField, format } from "./format.js";
-import { config, live, now, snapshot } from "../testing/fixtures.js";
+import { agentLive, agentOp, config, live, now, snapshot } from "../testing/fixtures.js";
 
 describe("separator collapse", () => {
   it("drops a separator between two values when one is missing", () => {
@@ -112,6 +112,25 @@ describe("token summary and durations", () => {
 
   it("has no claude uptime without a live session", () => {
     assert.equal(format("{claudeUptime}", snapshot(), config, now), "");
+  });
+});
+
+describe("cursor agent targets", () => {
+  it("collapses dump image UUIDs instead of showing the raw filename", () => {
+    const s = snapshot({
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          agentOp({
+            tool: "Write",
+            verb: "writing",
+            target: "image-976bb351-4b8a-42a6-863b-afb154c072de.png",
+            category: "write",
+          }),
+        ],
+      }),
+    });
+    assert.equal(format("{agentActivity}", s, config, now), "writing an image");
   });
 });
 

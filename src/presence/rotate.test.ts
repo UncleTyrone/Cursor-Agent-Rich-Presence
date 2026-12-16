@@ -15,9 +15,9 @@ describe("focusOperation", () => {
   it("rotates across the interval", () => {
     const a = { id: "a", since: 1 };
     const b = { id: "b", since: 2 };
-    assert.equal(focusOperation([a, b], 0, 15_000)?.id, "a");
-    assert.equal(focusOperation([a, b], 15_000, 15_000)?.id, "b");
-    assert.equal(focusOperation([a, b], 30_000, 15_000)?.id, "a");
+    assert.equal(focusOperation([a, b], 0, 5_000)?.id, "a");
+    assert.equal(focusOperation([a, b], 5_000, 5_000)?.id, "b");
+    assert.equal(focusOperation([a, b], 10_000, 5_000)?.id, "a");
   });
 });
 

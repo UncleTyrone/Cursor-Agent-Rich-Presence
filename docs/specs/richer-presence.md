@@ -108,7 +108,7 @@ token tier isn't.
 
 Discord renders one *counting* timer, but a duration is also just text. The timer keeps the
 Claude session — it is the number that should tick — and Cursor uptime rides line 2 as
-`up 3h 12m`, recomputed on every payload the throttle sends. At the 15s floor that is
+`up 3h 12m`, recomputed on every payload the throttle sends. At the 5s floor that is
 accurate to within a rounding step of the minutes it displays.
 
 Nothing the user asked for requires a hover. `largeImageText` keeps the model name and
@@ -149,7 +149,7 @@ carrying a secret:
   the bare verb (`Claude Code — editing`). `minimal` nulls the session title too, leaving
   the token summary — which names nothing — as line 2.
 - **Rate limit.** Token counts change on every statusline write, and each distinct payload
-  costs a send. The 15s coalescing in `client.ts` already bounds this; the dedupe hash
+  costs a send. The 5s coalescing in `client.ts` already bounds this; the dedupe hash
   stops an unchanged number from queueing a flush. No new machinery, but §2 of the QA
   checklist gains a token-churn row.
 

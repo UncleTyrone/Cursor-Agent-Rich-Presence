@@ -1,6 +1,7 @@
 import type { Config } from "../config.js";
 import type { AgentOperation } from "../agent/types.js";
 import type { Snapshot } from "../state.js";
+import { displayFileTarget } from "../util/sanitize.js";
 import { focusOperation } from "./rotate.js";
 
 /**
@@ -53,7 +54,7 @@ export function resolveVariables(
 
   const ops = visibleOperations(snapshot, config);
   const focused = focusOperation(ops, now);
-  const agentTarget = focused?.target ?? null;
+  const agentTarget = displayFileTarget(focused?.target ?? null);
   const hideAgentTarget =
     hideFiles || (agentTarget !== null && matchesIgnored(agentTarget, config));
 
@@ -160,7 +161,7 @@ export function compact(value: number): string {
   return String(value);
 }
 
-/** `3h 12m`, `12m`. Never seconds — the card refreshes at most every 15s. */
+/** `3h 12m`, `12m`. Never seconds — the card refreshes at most every few seconds. */
 function duration(ms: number): string {
   const minutes = Math.max(0, Math.floor(ms / 60_000));
   const hours = Math.floor(minutes / 60);

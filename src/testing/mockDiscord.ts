@@ -1,11 +1,11 @@
 /**
- * Records SET_ACTIVITY calls with the same 15s coalesce + dedupe rules as
+ * Records SET_ACTIVITY calls with the same coalesce + dedupe rules as
  * DiscordClient, without talking to Discord. Injectable clock for scenarios.
  */
 
 import type { Activity } from "../presence/build.js";
 
-const RATE_LIMIT_MS = 15_000;
+const RATE_LIMIT_MS = 5_000;
 
 export class MockDiscord {
   readonly sent: Array<{ at: number; activity: Activity | null }> = [];

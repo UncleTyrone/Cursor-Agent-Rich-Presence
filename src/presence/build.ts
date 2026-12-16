@@ -2,7 +2,7 @@ import type { Config } from "../config.js";
 import type { Snapshot } from "../state.js";
 import { appAsset, assetForLanguage, badgeForKind } from "./assets.js";
 import { clampField, compact, format, resolveVariables, visibleOperations } from "./format.js";
-import { partySize } from "./rotate.js";
+import { focusOperation, partySize } from "./rotate.js";
 import { select } from "./select.js";
 
 export interface Activity {
@@ -58,7 +58,7 @@ export function build(
   if (state) activity.state = state;
 
   if (config.showElapsedTime) {
-    activity.startTimestamp = startFor(snapshot, config, kind);
+    activity.startTimestamp = startFor(snapshot, config, kind, now);
   }
 
   activity.largeImageKey = large.key;
@@ -151,13 +151,19 @@ function startFor(
   snapshot: Snapshot,
   config: Config,
   kind: ReturnType<typeof select>,
+  now: number,
 ): number {
   // The sidecar knows when the session actually began; the terminal watcher
   // only knows when it noticed.
   if (kind === "claudeCode" && snapshot.claudeLive) return snapshot.claudeLive.startedAt;
   if (kind === "claudeCode" && snapshot.claudeCode.since) return snapshot.claudeCode.since;
-  if (kind === "cursorAi" && snapshot.cursorAgentLive) return snapshot.cursorAgentLive.startedAt;
-  if (kind === "cursorAi" && snapshot.cursorAi.since) return snapshot.cursorAi.since;
+  if (kind === "cursorAi") {
+    // Prefer the focused tool's start — conversation startedAt is hours old.
+    const focused = focusOperation(visibleOperations(snapshot, config), now);
+    if (focused?.since) return focused.since;
+    if (snapshot.cursorAgentLive?.startedAt) return snapshot.cursorAgentLive.startedAt;
+    if (snapshot.cursorAi.since) return snapshot.cursorAi.since;
+  }
   return config.elapsedTimeResetsOnFileChange ? snapshot.fileOpenedAt : snapshot.sessionStartedAt;
 }
 

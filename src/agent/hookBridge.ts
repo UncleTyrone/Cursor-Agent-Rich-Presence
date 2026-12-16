@@ -89,28 +89,14 @@ export function applyHookEvent(
   }
 
   // afterAgentThought means a thought *finished* — not that the agent is idle.
-  // Only `stop` (turn ended) switches the card to thinking.
   if (event === "afterAgentThought") {
     return base;
   }
 
   if (event === "stop") {
-    const thinking: AgentOperation = {
-      id: `${conversationId}:main`,
-      parentId: null,
-      kind: "main",
-      tool: null,
-      verb: "thinking",
-      target: null,
-      phase: "thinking",
-      since: now,
-      model,
-      category: "thinking",
-    };
-    // Turn ended: drop main tools and any subagents. Orphaned Task rows whose
-    // subagentStop never carried an id must not survive forever (and must not
-    // keep refreshing updatedAt via later stop/preToolUse cycles).
-    return { ...base, operations: [thinking] };
+    // Turn ended → waiting for the user. Empty ops so Discord shows editing,
+    // not a stuck "Cursor Agent — thinking" between turns.
+    return { ...base, operations: [] };
   }
 
   if (

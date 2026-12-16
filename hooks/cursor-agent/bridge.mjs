@@ -195,21 +195,11 @@ function applyPayloadLocked(payload, conversationId, event) {
   }
 
   if (event === "stop") {
-    const op = {
-      id: `${conversationId}:main`,
-      parentId: null,
-      kind: "main",
-      tool: null,
-      verb: "thinking",
-      target: null,
-      phase: "thinking",
-      since: now,
-      model,
-      category: "thinking",
-    };
-    // Turn ended: clear tools and subagents. Orphans whose subagentStop never
-    // matched an id must not linger / inflate party size forever.
-    return write(conversationId, { ...base, operations: [op] });
+    // Turn ended → waiting for the user. Do NOT write a "thinking" op: the
+    // extension would show "Cursor Agent — thinking" until the next tool, which
+    // is what you see when you open Discord between turns. Clear ops so
+    // presence falls back to editing.
+    return write(conversationId, { ...base, operations: [] });
   }
 
   if (
@@ -320,7 +310,7 @@ function targetOf(payload, tool) {
 
   const file =
     str(payload.file_path) ?? str(input?.file_path) ?? str(input?.notebook_path) ?? str(input?.path);
-  if (file) return redactIfSecret(basename(file));
+  if (file) return displayFileTarget(basename(file));
 
   if (tool === "Task" || payload.hook_event_name === "subagentStart") {
     return redactIfSecret(str(payload.subagent_type) ?? str(input?.subagent_type));
@@ -350,6 +340,18 @@ function redactIfSecret(value) {
   if (!value) return null;
   return SECRETISH.test(value) ? null : value;
 }
+
+/** Collapse Cursor dump / UUID asset names — Discord should not say "writing image-a1b2….png". */
+function displayFileTarget(name) {
+  if (!name) return null;
+  if (SECRETISH.test(name)) return null;
+  if (/^image-[0-9a-f]{8}-[0-9a-f-]+\.(png|jpe?g|gif|webp)$/i.test(name)) return "an image";
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(name)) return "a file";
+  if (/\.tmp$/i.test(name) || name.endsWith(".json.lock")) return null;
+  return name;
+}
+
+export { displayFileTarget };
 
 function categoryFor(tool, event) {
   if (event === "afterAgentThought" || event === "stop") return "thinking";

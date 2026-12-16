@@ -6,11 +6,11 @@ import { log } from "./log.js";
 export type ConnectionState = "connecting" | "connected" | "disconnected";
 
 /**
- * Discord silently drops SET_ACTIVITY beyond roughly one per 15 seconds — no
- * error, no rejected promise, the update simply vanishes. Everything below
- * exists to make that invisible. See SPEC.md §Rate limiting.
+ * Coalesce SET_ACTIVITY. Discord historically ignored updates faster than
+ * ~1/15s; in practice a shorter cadence still lands and keeps the card from
+ * lagging a full tool behind. See SPEC.md §Rate limiting.
  */
-const RATE_LIMIT_MS = 15_000;
+const RATE_LIMIT_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
 
 export class DiscordClient implements vscode.Disposable {

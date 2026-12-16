@@ -20,9 +20,9 @@ function isClaudeActive(snapshot: Snapshot): boolean {
  * from the heuristic fallback when hooks are not installed. Never from
  * "Cursor is open".
  *
- * A hooks sidecar with no *visible* operations (empty sessionStart, or
- * thinking-only while `activity.thinking` is off) must not monopolize
- * presence for the rest of the stale window.
+ * `stop` leaves a thinking placeholder meaning "waiting for the user" — that
+ * must not win Discord over editing, or the card says "thinking" whenever you
+ * glance at Discord between turns / right after opening Cursor.
  */
 export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean {
   if (!config.detectCursorAi) return false;
@@ -30,8 +30,10 @@ export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean
   if (live !== null) {
     if (live.source === "heuristic") return true;
     const visible = visibleOperations(snapshot, config);
-    // Tab-only sidecars are not Agent work — do not claim "Cursor Agent".
-    return visible.some((op) => op.category !== "tab");
+    // Real tool / shell / MCP work only — not Tab, not between-turn thinking.
+    return visible.some(
+      (op) => op.category !== "tab" && op.category !== "thinking" && op.phase !== "thinking",
+    );
   }
   // Heuristic only when hooks are not the authority.
   if (snapshot.cursorHooksInstalled) return false;
@@ -51,7 +53,7 @@ export function select(snapshot: Snapshot, config: Config): ActivityKind {
         break;
       case "editing":
         // No file editor is fine — terminal-only work (typecheck, etc.) still
-        // refreshes lastInputAt, and forcing Idle here made Discord's 15s
+        // refreshes lastInputAt, and forcing Idle here made Discord's
         // coalesce park Idle on the card for the whole command.
         if (!idle) return "editing";
         break;

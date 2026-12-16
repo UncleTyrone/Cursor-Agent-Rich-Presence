@@ -26,6 +26,6 @@
 |---|---|
 | Cloud Agent user hooks | Cloud VMs do not load `~/.cursor/hooks.json` |
 | CLI `afterAgentThought` / `afterAgentResponse` | Staff: not fired in local CLI |
-| Discord update lag | ~15s coalesce |
+| Discord update lag | ~5s coalesce |
 | Out-of-editor Claude | Deferred (see claudecord-daemon.md) |
 | Custom Discord App ID | Set before publish; see PUBLISHING.md |

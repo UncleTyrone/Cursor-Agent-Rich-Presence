@@ -179,12 +179,12 @@ lines, and it pre-empts "I'd rather see my file than my agent."
 
 ### Rate limiting — the load-bearing behavior
 
-**Discord silently drops `SET_ACTIVITY` beyond ~1 per 15s.** No error, no rejected promise.
-Send faster and updates vanish nondeterministically — this is exactly the "presence is
-stale" symptom vscord users report. `setActivity` therefore coalesces:
+**Discord historically ignored `SET_ACTIVITY` beyond ~1 per 15s.** No error, no rejected
+promise. In practice a shorter cadence still lands; we coalesce at **5s** so the card
+does not lag a full tool behind. `setActivity` therefore:
 
-- ≥15s since last send → send now, stamp the clock.
-- Otherwise → hold as pending, flush at `lastSend + 15s`. A newer call replaces the pending
+- ≥5s since last send → send now, stamp the clock.
+- Otherwise → hold as pending, flush at `lastSend + 5s`. A newer call replaces the pending
   payload; exactly one timer ever exists.
 - **Dedupe:** hash the serialized payload; if equal to the last *sent* one, drop it
   entirely — no send, no timer. Without this, typing in one file queues a flush every

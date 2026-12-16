@@ -52,8 +52,12 @@ describe("select priority", () => {
     assert.equal(isCursorAgentActive(empty, config), false);
     assert.equal(select(empty, config), "editing");
 
-    const thinkingHidden = snapshot({
+  });
+
+  it("does not treat between-turn thinking as Cursor Agent", () => {
+    const thinkingOnly = snapshot({
       editor: editor(),
+      lastInputAt: now,
       cursorHooksInstalled: true,
       cursorAgentLive: agentLive({
         operations: [
@@ -72,12 +76,8 @@ describe("select priority", () => {
         ],
       }),
     });
-    const cfg = {
-      ...config,
-      activity: { ...config.activity, thinking: false },
-    };
-    assert.equal(isCursorAgentActive(thinkingHidden, cfg), false);
-    assert.equal(select(thinkingHidden, cfg), "editing");
+    assert.equal(isCursorAgentActive(thinkingOnly, config), false);
+    assert.equal(select(thinkingOnly, config), "editing");
   });
 
   it("keeps editing for recent terminal-only activity even with no file editor", () => {

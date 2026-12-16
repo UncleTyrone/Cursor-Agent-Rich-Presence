@@ -8,7 +8,7 @@ Package id `ultimate-rich-presence`; settings namespace `cursorUltimateRichPrese
 ```
 VS Code providers ──┐
 Claude plugin hooks ┤→ Snapshot Store → select → format → build → DiscordClient
-Cursor Agent hooks ─┤                                      (15s coalesce)
+Cursor Agent hooks ─┤                                      (5s coalesce)
 Edit heuristic ─────┘
 ```
 

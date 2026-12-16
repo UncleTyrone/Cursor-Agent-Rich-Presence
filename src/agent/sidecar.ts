@@ -275,6 +275,8 @@ export const TAB_STALE_MS = 15_000;
 export const RUNNING_TOOL_STALE_MS = 90_000;
 /** Shells can legitimately run for a long time without further hooks. */
 export const RUNNING_SHELL_STALE_MS = 30 * 60 * 1000;
+/** Legacy stop→thinking placeholders — do not hold the card. */
+export const THINKING_STALE_MS = 30_000;
 
 function runningStaleLimitMs(op: AgentOperation): number {
   if (op.category === "shell" || op.tool === "Shell" || op.tool === "Bash") {
@@ -296,6 +298,14 @@ export function reapStaleSubagents(
     // hold "delegating…" until the 6h sidecar TTL.
     if (isTaskPlaceholder(op)) return now - op.since <= ttlMs;
     if (op.phase === "running" && now - op.since > runningStaleLimitMs(op)) return false;
+    // Between-turn "thinking" is not active work — drop quickly if anything
+    // still writes it (legacy bridges / older sidecars on disk).
+    if (
+      (op.phase === "thinking" || op.category === "thinking") &&
+      now - op.since > THINKING_STALE_MS
+    ) {
+      return false;
+    }
     return true;
   });
 }

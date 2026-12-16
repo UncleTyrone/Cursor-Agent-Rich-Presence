@@ -29,7 +29,9 @@ export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean
   const live = snapshot.cursorAgentLive;
   if (live !== null) {
     if (live.source === "heuristic") return true;
-    return visibleOperations(snapshot, config).length > 0;
+    const visible = visibleOperations(snapshot, config);
+    // Tab-only sidecars are not Agent work — do not claim "Cursor Agent".
+    return visible.some((op) => op.category !== "tab");
   }
   // Heuristic only when hooks are not the authority.
   if (snapshot.cursorHooksInstalled) return false;

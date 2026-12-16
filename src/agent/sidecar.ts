@@ -188,6 +188,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       if (s.conversationId === primary.conversationId && childIds.size > 0) {
         // Real workers replace parent Task placeholders and stop→thinking noise.
         if (op.kind === "subagent") continue;
+        if (childrenBusy && op.tool === "Task") continue;
         if (childrenBusy && (op.phase === "thinking" || op.category === "thinking")) continue;
       }
       ops.set(op.id, op);

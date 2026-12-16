@@ -272,7 +272,7 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.id === "w2:main"));
   });
 
-  it("drops parent thinking while linked workers are still busy", () => {
+  it("drops parent thinking and Task while linked workers are still busy", () => {
     const parent = side({
       conversationId: "parent",
       startedAt: now - 5000,
@@ -280,6 +280,12 @@ describe("mergeLiveSidecars", () => {
       operations: [
         op({
           id: "parent:main",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          category: "task",
+        }),
+        op({
+          id: "parent:think",
           tool: null,
           verb: "thinking",
           phase: "thinking",
@@ -297,6 +303,7 @@ describe("mergeLiveSidecars", () => {
     const merged = mergeLiveSidecars([parent, child], now);
     assert.ok(merged);
     assert.equal(merged.operations.some((o) => o.phase === "thinking"), false);
+    assert.equal(merged.operations.some((o) => o.tool === "Task"), false);
     assert.ok(merged.operations.some((o) => o.id === "child:main"));
   });
 

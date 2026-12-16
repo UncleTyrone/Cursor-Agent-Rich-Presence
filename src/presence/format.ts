@@ -19,10 +19,14 @@ export function visibleOperations(
 ): readonly AgentOperation[] {
   const live = snapshot.cursorAgentLive;
   if (!live) return [];
-  return live.operations.filter((op) => {
+  const filtered = live.operations.filter((op) => {
     if (op.category === "thinking" && !config.activity.thinking) return false;
     return config.activity[op.category] !== false;
   });
+  // Tab completions must not inflate party size or steal focus from real tools.
+  const hasAgentTool = filtered.some((op) => op.category !== "tab");
+  if (hasAgentTool) return filtered.filter((op) => op.category !== "tab");
+  return filtered;
 }
 
 export function resolveVariables(

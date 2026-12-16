@@ -79,4 +79,29 @@ describe("select priority", () => {
     assert.equal(isCursorAgentActive(thinkingHidden, cfg), false);
     assert.equal(select(thinkingHidden, cfg), "editing");
   });
+
+  it("does not treat Tab-only sidecars as Cursor Agent", () => {
+    const s = snapshot({
+      editor: editor(),
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          {
+            id: "c1:tab",
+            parentId: null,
+            kind: "main",
+            tool: "TabWrite",
+            verb: "editing",
+            target: "a.ts",
+            phase: "running",
+            since: now,
+            model: null,
+            category: "tab",
+          },
+        ],
+      }),
+    });
+    assert.equal(isCursorAgentActive(s, config), false);
+    assert.equal(select(s, config), "editing");
+  });
 });

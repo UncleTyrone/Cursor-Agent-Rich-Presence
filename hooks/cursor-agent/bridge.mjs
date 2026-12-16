@@ -296,17 +296,40 @@ function applyPayloadLocked(payload, conversationId, event) {
     return write(conversationId, { ...base, operations: next });
   }
 
-  if (
-    event === "postToolUse" ||
-    event === "afterShellExecution" ||
-    event === "afterMCPExecution"
-  ) {
-    // Keep the tool on the card. Immediate thinking made Write/Read/Grep
-    // invisible — only long Shells lasted. afterAgentThought handles mid-turn.
+  if (event === "afterShellExecution" || event === "afterMCPExecution") {
+    // Shell/MCP finished or was cancelled (Esc). Keeping phase:"running" left
+    // Discord stuck on "running a command …" until the 30m shell TTL.
+    return endLongRunningTool(conversationId, base, payload, model, now);
+  }
+
+  if (event === "postToolUse") {
+    const tool = str(payload.tool_name);
+    // Same cancel/finish path for Shell/Bash via postToolUse when Cursor
+    // skips afterShellExecution. Short tools still keep the verb for coalesce.
+    if (tool === "Shell" || tool === "Bash" || (tool && /^mcp:/i.test(tool))) {
+      return endLongRunningTool(conversationId, base, payload, model, now);
+    }
     return write(conversationId, base);
   }
 
   return write(conversationId, base);
+}
+
+/** Shell/MCP ended — flip to mid-turn thinking so Discord can leave the command. */
+function endLongRunningTool(conversationId, base, payload, model, now) {
+  const sub = subagentOpId(conversationId, payload);
+  if (sub) {
+    return write(conversationId, {
+      ...base,
+      operations: upsert(
+        base.operations.filter((o) => o.id !== sub),
+        midTurnThinking(sub, `${conversationId}:main`, model, now),
+      ),
+    });
+  }
+  const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+  const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+  return write(conversationId, { ...base, operations: upsert(ops, thinking) });
 }
 
 function midTurnThinking(id, parentId, model, now, verb = "thinking", previous) {

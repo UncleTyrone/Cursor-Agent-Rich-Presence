@@ -121,6 +121,52 @@ describe("cursor agent bridge", () => {
     assert.equal(raw.operations[0].tool, "Shell");
   });
 
+  it("THE BUG: afterShellExecution clears cancelled/finished Shell from Discord", () => {
+    applyPayload({
+      hook_event_name: "sessionStart",
+      conversation_id: "conv_shell_cancel",
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "beforeShellExecution",
+      conversation_id: "conv_shell_cancel",
+      tool_input: { command: "sleep 999" },
+      cwd: "/w",
+    });
+    assert.equal(readSidecar("conv_shell_cancel").operations[0].tool, "Shell");
+    applyPayload({
+      hook_event_name: "afterShellExecution",
+      conversation_id: "conv_shell_cancel",
+      cwd: "/w",
+    });
+    const raw = readSidecar("conv_shell_cancel");
+    assert.equal(raw.operations[0].phase, "thinking");
+    assert.equal(raw.operations[0].tool, null);
+  });
+
+  it("postToolUse for Shell also clears running command (not only short tools)", () => {
+    applyPayload({
+      hook_event_name: "sessionStart",
+      conversation_id: "conv_shell_post",
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "preToolUse",
+      conversation_id: "conv_shell_post",
+      tool_name: "Shell",
+      tool_input: { command: "sleep 999" },
+      cwd: "/w",
+    });
+    applyPayload({
+      hook_event_name: "postToolUse",
+      conversation_id: "conv_shell_post",
+      tool_name: "Shell",
+      cwd: "/w",
+    });
+    const raw = readSidecar("conv_shell_post");
+    assert.equal(raw.operations[0].phase, "thinking");
+  });
+
   it("subagentStop without id retires a worker but never :main; sanitizes ids", () => {
     assert.equal(sanitizeSubagentId("s1\n"), "s1");
     applyPayload({

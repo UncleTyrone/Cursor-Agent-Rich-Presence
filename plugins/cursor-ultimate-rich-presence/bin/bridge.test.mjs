@@ -94,6 +94,12 @@ describe("activity lifecycle", () => {
     assert.equal(out.activity, null);
   });
 
+  it("THE BUG: Interrupt clears a cancelled running command", () => {
+    const out = fromHook({ ...base, hook_event_name: "Interrupt" });
+    assert.equal(out.activity, null);
+    assert.deepEqual(out.operationPatch, { clear: true });
+  });
+
   it("starts a session with no activity", () => {
     const out = fromHook({ ...base, hook_event_name: "SessionStart", model: "Opus 5" });
     assert.equal(out.activity, null);

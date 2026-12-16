@@ -251,7 +251,9 @@ function fromHook(payload) {
 
   // Turn ended → waiting for the user. Clear so presence can fall to editing.
   // (Cursor maps afterAgentResponse → responding; Claude Stop → idle null.)
-  if (event === "Stop") {
+  if (event === "Stop" || event === "Interrupt") {
+    // Interrupt = user cancelled (Esc) mid-tool. Without this, Bash/sleep stayed
+    // on Discord as "running a command …" after the command was dead.
     return { ...base, activity: null, operationPatch: { clear: true } };
   }
 

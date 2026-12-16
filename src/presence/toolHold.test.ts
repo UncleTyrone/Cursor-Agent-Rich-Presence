@@ -93,4 +93,40 @@ describe("applyToolHold", () => {
     assert.equal(r.operations[0]?.verb, "thinking");
     assert.equal(r.hold, null);
   });
+
+  it("THE BUG: must not resurrect Shell after afterShellExecution → thinking", () => {
+    // Short echo/pwd finish inside SAME_TOOL_THINKING_MS; holding Shell undid
+    // the end-long-running-tool fix and stuck Discord on "running a command".
+    let r = applyToolHold(
+      [
+        op({
+          tool: "Shell",
+          verb: "running a command",
+          target: "echo hi",
+          category: "shell",
+          since: 1_000,
+        }),
+      ],
+      null,
+      1_000,
+    );
+    assert.equal(r.hold, null, "Shell must not latch a coalesce hold");
+
+    r = applyToolHold(
+      [
+        op({
+          tool: null,
+          verb: "thinking",
+          target: null,
+          phase: "thinking",
+          category: "thinking",
+          since: 1_050,
+        }),
+      ],
+      r.hold,
+      1_100,
+    );
+    assert.equal(r.operations[0]?.verb, "thinking");
+    assert.notEqual(r.operations[0]?.tool, "Shell");
+  });
 });

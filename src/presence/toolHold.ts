@@ -29,6 +29,12 @@ export interface ToolHold {
 export function isHeadlineTool(op: AgentOperation): boolean {
   if (isTaskPlaceholder(op) || op.category === "tab") return false;
   if (op.phase === "thinking" || op.category === "thinking") return false;
+  // Shell/Bash/MCP already end via after* / postToolUse → thinking. Holding
+  // them resurrects "running a command …" for every short echo/pwd/Esc that
+  // finishes inside SAME_TOOL_THINKING_MS — undoing that end path.
+  if (op.category === "shell" || op.category === "mcp") return false;
+  if (op.tool === "Shell" || op.tool === "Bash") return false;
+  if (op.tool != null && /^mcp:/i.test(op.tool)) return false;
   return true;
 }
 

@@ -16,7 +16,15 @@
  * non-zero. A Discord status bar is not worth breaking a session over.
  */
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { argv } from "node:process";
@@ -75,6 +83,8 @@ export {
   applyOperationPatch,
   operationId,
   partyOperations,
+  merge,
+  pathFor,
 };
 
 function main() {
@@ -525,8 +535,15 @@ function read(sessionId) {
  * Merge rather than replace: the two channels populate disjoint fields at
  * different times, and a statusLine write must not erase the current tool.
  * `undefined` means "this channel has nothing to say"; `null` is a real value.
+ *
+ * Locked: parallel SubagentStart / tool hooks share one session_id and used to
+ * read-modify-write without exclusion — last writer dropped the other's ops.
  */
 function merge(sessionId, fragment) {
+  return withSidecarLock(sessionId, () => mergeLocked(sessionId, fragment));
+}
+
+function mergeLocked(sessionId, fragment) {
   const file = pathFor(sessionId);
   if (!file) return null;
 
@@ -562,6 +579,49 @@ function merge(sessionId, fragment) {
   return next;
 }
 
+/** Exclusive lock so parallel hook/statusline processes do not lose merges. */
+function withSidecarLock(sessionId, fn) {
+  const file = pathFor(sessionId);
+  if (!file) return fn();
+  try {
+    mkdirSync(SESSIONS_DIR, { recursive: true });
+  } catch {
+    // best-effort
+  }
+  const lockPath = `${file}.lock`;
+  const deadline = Date.now() + 400;
+  while (Date.now() < deadline) {
+    try {
+      writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+      try {
+        return fn();
+      } finally {
+        try {
+          rmSync(lockPath);
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      // Reclaim locks left by a crashed hook process.
+      try {
+        if (Date.now() - statSync(lockPath).mtimeMs > 2000) {
+          rmSync(lockPath);
+          continue;
+        }
+      } catch {
+        // lock gone or unreadable
+      }
+      const spinUntil = Date.now() + 5;
+      while (Date.now() < spinUntil) {
+        /* brief wait for the other writer */
+      }
+    }
+  }
+  // Fail open — presence must not block the agent.
+  return fn();
+}
+
 function write(file, sidecar) {
   try {
     mkdirSync(SESSIONS_DIR, { recursive: true });
@@ -575,12 +635,14 @@ function write(file, sidecar) {
 }
 
 function remove(sessionId) {
-  try {
-    const file = pathFor(sessionId);
-    if (file) rmSync(file, { force: true });
-  } catch {
-    // Silent by design.
-  }
+  withSidecarLock(sessionId, () => {
+    try {
+      const file = pathFor(sessionId);
+      if (file) rmSync(file, { force: true });
+    } catch {
+      // Silent by design.
+    }
+  });
 }
 
 // --- status line -----------------------------------------------------------

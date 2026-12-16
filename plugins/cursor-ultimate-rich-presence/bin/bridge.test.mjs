@@ -1,4 +1,5 @@
 import { strict as assert } from "node:assert";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
   applyOperationPatch,
@@ -6,9 +7,11 @@ import {
   fromStatusLine,
   isIdeEntrypoint,
   matchIdeLock,
+  merge,
   operationId,
   partyOperations,
   pathBelongsTo,
+  pathFor,
   resolveHookIdentity,
   shouldRefreshCopy,
   statusLineText,
@@ -440,5 +443,39 @@ describe("token tier copy", () => {
     // The copy runs in statusline mode from this same path; without the guard
     // it would rewrite itself while Claude Code is reading its output.
     assert.equal(shouldRefreshCopy("/home/bridge.mjs", "/home/bridge.mjs", "a", "b"), false);
+  });
+});
+
+describe("sidecar merge lock", () => {
+  it("THE BUG: sequential SubagentStart merges keep every agent row and clear the lock", () => {
+    // Cross-process races need the lock; this asserts merge is usable under it
+    // and does not leave a stale .lock that would stall later hooks.
+    const sessionId = `lock-test-${Date.now()}-${process.pid}`;
+    const file = pathFor(sessionId);
+    assert.ok(file);
+    try {
+      for (const agent_id of ["agent_a", "agent_b", "agent_c"]) {
+        merge(
+          sessionId,
+          fromHook({
+            session_id: sessionId,
+            cwd: "/w",
+            hook_event_name: "SubagentStart",
+            agent_id,
+            agent_type: "worker",
+          }),
+        );
+      }
+      const data = JSON.parse(readFileSync(file, "utf8"));
+      assert.deepEqual(Object.keys(data.operations).sort(), [
+        "agent_a",
+        "agent_b",
+        "agent_c",
+      ]);
+      assert.equal(existsSync(`${file}.lock`), false);
+    } finally {
+      rmSync(file, { force: true });
+      rmSync(`${file}.lock`, { force: true });
+    }
   });
 });

@@ -94,7 +94,11 @@ export function build(
     const size = partySize(n);
     if (size) activity.party = { size };
   } else if (kind === "claudeCode") {
-    const size = partySize(claudeConcurrentOps(snapshot.claudeLive).length);
+    const live = snapshot.claudeLive;
+    const n = live
+      ? Math.max(live.partyCount, claudeConcurrentOps(live).length)
+      : claudeConcurrentOps(live).length;
+    const size = partySize(n);
     if (size) activity.party = { size };
   }
 
@@ -148,7 +152,7 @@ function claudeHoverText(snapshot: Snapshot, config: Config): string | null {
 
   const parts: string[] = [];
   if (live.model && config.activity.model) parts.push(live.model);
-  const n = claudeConcurrentOps(live).length;
+  const n = Math.max(live.partyCount, claudeConcurrentOps(live).length);
   if (n > 1) parts.push(`${n} agents`);
   if (live.tokens && config.claudeCode.showTokens && config.activity.tokens) {
     parts.push(`${compact(live.tokens.input)} in / ${compact(live.tokens.output)} out`);

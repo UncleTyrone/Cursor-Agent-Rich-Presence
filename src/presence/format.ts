@@ -131,12 +131,12 @@ export function resolveVariables(
     : ops.length;
   const opsSummary =
     agentParty > 1 ? `${agentParty} agents` : agentParty === 1 ? "1 agent" : null;
+  // Prefer merge partyCount (Task slots stay stable mid-spawn) over focus rows.
+  const claudeParty = claudeLive
+    ? Math.max(claudeLive.partyCount, claudeOps.length)
+    : claudeOps.length;
   const claudeOpsSummary =
-    claudeOps.length > 1
-      ? `${claudeOps.length} agents`
-      : claudeOps.length === 1
-        ? "1 agent"
-        : null;
+    claudeParty > 1 ? `${claudeParty} agents` : claudeParty === 1 ? "1 agent" : null;
 
   return {
     tool: activity?.tool ?? null,

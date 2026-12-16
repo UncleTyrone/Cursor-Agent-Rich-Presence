@@ -72,6 +72,7 @@ describe("mergeClaudeLive", () => {
 
     const live = mergeClaudeLive([writer, searcher, shell], folder, [], now, staleMs);
     assert.ok(live);
+    assert.equal(live.partyCount, 3);
     assert.equal(live.concurrent.length, 3);
     assert.ok(live.concurrent.some((a) => a.verb === "writing"));
     assert.ok(live.concurrent.some((a) => a.verb === "searching"));
@@ -136,6 +137,7 @@ describe("mergeClaudeLive", () => {
 
     const live = mergeClaudeLive([parent, writer, searcher, shell], folder, [], now, staleMs);
     assert.ok(live);
+    assert.equal(live.partyCount, 4);
     assert.equal(live.concurrent.length, 4, live.concurrent.map((a) => a.sessionId).join(","));
   });
 
@@ -308,6 +310,8 @@ describe("mergeClaudeLive", () => {
     });
     const live = mergeClaudeLive([parent], folder, [], now, staleMs);
     assert.ok(live);
+    // 3 Task slots own party size; focus still lists all busy tool rows (incl. sleep).
+    assert.equal(live.partyCount, 3);
     assert.equal(live.concurrent.length, 4);
   });
 
@@ -363,7 +367,71 @@ describe("mergeClaudeLive", () => {
     });
     const live = mergeClaudeLive([parent], folder, [], now, staleMs);
     assert.ok(live);
-    assert.equal(live.concurrent.length, 3, live.concurrent.map((a) => a.sessionId).join(","));
+    assert.equal(live.partyCount, 3, "Task slots keep party at 3");
+    // Focus may only list the hooked agent — partyCount is the Discord number.
+    assert.equal(live.concurrent.length, 1);
+  });
+
+  it("THE BUG: 2 agents + 1 pending Task must stay at 3 not stick at 2", () => {
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now,
+      },
+      operations: {
+        toolu_writer: {
+          id: "toolu_writer",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 3_000,
+        },
+        toolu_searcher: {
+          id: "toolu_searcher",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 2_000,
+        },
+        toolu_shell: {
+          id: "toolu_shell",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 1_000,
+        },
+        agent_writer: {
+          id: "agent_writer",
+          kind: "agent",
+          tool: "Write",
+          verb: "writing",
+          target: "a.ts",
+          since: now,
+        },
+        agent_searcher: {
+          id: "agent_searcher",
+          kind: "agent",
+          tool: "Grep",
+          verb: "searching",
+          target: null,
+          since: now - 100,
+        },
+      },
+    });
+    const live = mergeClaudeLive([parent], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.partyCount, 3);
+    assert.equal(live.concurrent.length, 2, "focus shows hooked agents only");
   });
 
   it("THE BUG: quiet orphan Task mid-sleep must stay in the party", () => {
@@ -426,6 +494,7 @@ describe("mergeClaudeLive", () => {
     });
     const live = mergeClaudeLive([parent, writer, searcher, shell], folder, [], now, staleMs);
     assert.ok(live);
+    assert.equal(live.partyCount, 4);
     assert.equal(live.concurrent.length, 4, live.concurrent.map((a) => a.sessionId).join(","));
   });
 
@@ -479,6 +548,7 @@ describe("mergeClaudeLive", () => {
     });
     const live = mergeClaudeLive([parent], folder, [], now, staleMs);
     assert.ok(live);
+    assert.equal(live.partyCount, 3);
     assert.equal(live.concurrent.length, 3);
     assert.ok(live.concurrent.every((a) => a.sessionId.includes("agent_")));
   });

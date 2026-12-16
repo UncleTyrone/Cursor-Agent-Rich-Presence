@@ -75,6 +75,7 @@ export function live(overrides: Partial<ClaudeLiveState> = {}): ClaudeLiveState 
     activity: { tool: "Edit", verb: "editing", target: "client.ts" },
     tokens: { input: 15500, output: 1200, usedPercentage: 8 },
     concurrent: [],
+    partyCount: 1,
     ...overrides,
   };
   // Tests that only set activity still get a concurrent row so party/ops paths
@@ -82,19 +83,28 @@ export function live(overrides: Partial<ClaudeLiveState> = {}): ClaudeLiveState 
   if (overrides.concurrent === undefined && merged.activity) {
     const a = merged.activity;
     if (a.tool != null || a.verb === "thinking" || a.verb === "responding") {
+      const concurrent = [
+        {
+          sessionId: merged.sessionId,
+          tool: a.tool,
+          verb: a.verb,
+          target: a.target,
+          since: a.since ?? now,
+        },
+      ];
       return {
         ...merged,
-        concurrent: [
-          {
-            sessionId: merged.sessionId,
-            tool: a.tool,
-            verb: a.verb,
-            target: a.target,
-            since: a.since ?? now,
-          },
-        ],
+        concurrent,
+        partyCount:
+          overrides.partyCount ?? Math.max(1, concurrent.length),
       };
     }
+  }
+  if (overrides.partyCount === undefined) {
+    return {
+      ...merged,
+      partyCount: Math.max(merged.concurrent.length, merged.activity ? 1 : 0),
+    };
   }
   return merged;
 }

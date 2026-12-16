@@ -171,36 +171,46 @@ function isOpBusy(op: { tool: string | null; verb: string }): boolean {
   return isClaudeActivityBusy(op);
 }
 
-/** Expand one sidecar into Discord concurrent rows (multi-op or legacy single activity). */
-export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentActivity[] {
+function busyOps(s: ClaudeSidecarLike): ClaudeSidecarOperation[] {
   const raw = s.operations;
-  if (raw && typeof raw === "object") {
-    const list = Object.values(raw).filter(
-      (o): o is ClaudeSidecarOperation => !!o && typeof o.id === "string" && typeof o.verb === "string",
-    );
-    const busy = list.filter(isOpBusy);
+  if (!raw || typeof raw !== "object") return [];
+  return Object.values(raw).filter(
+    (o): o is ClaudeSidecarOperation =>
+      !!o && typeof o.id === "string" && typeof o.verb === "string" && isOpBusy(o),
+  );
+}
+
+/**
+ * How many parallel slots this sidecar represents.
+ * Task placeholders stay for the whole run — party = max(agents, tasks) so
+ * Discord never drops 3→2 when the third agent is still only a Task row
+ * (or 2 agents have hooked and one Task remains).
+ */
+export function claudeSidecarPartySlots(s: ClaudeSidecarLike): number {
+  const busy = busyOps(s);
+  if (busy.length > 0) {
+    const agents = busy.filter((o) => o.kind === "agent").length;
+    const tasks = busy.filter((o) => o.kind !== "agent" && isTaskDelegatingOp(o)).length;
+    if (agents > 0 || tasks > 0) return Math.max(agents, tasks);
+    return busy.length;
+  }
+  return isClaudeActivityBusy(s.activity) ? 1 : 0;
+}
+
+/** Expand one sidecar into Discord focus/rotation rows (not party size). */
+export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentActivity[] {
+  const busy = busyOps(s);
+  if (busy.length > 0) {
     const agents = busy.filter((o) => o.kind === "agent");
-    const tasks = busy.filter((o) => o.kind !== "agent" && isTaskDelegatingOp(o));
-    // THE BUG: `agents.length > 0 ? agents : list` dropped pending Task rows the
-    // moment the first subagent hooked → Discord flapped 3→1/2 while Claude UI
-    // still showed 3 agents (same class of bug as Cursor before partyCount).
-    let party: ClaudeSidecarOperation[];
-    if (agents.length === 0) {
-      party = busy;
-    } else if (tasks.length > agents.length) {
-      party = tasks;
-    } else {
-      party = agents;
-    }
-    if (party.length > 0) {
-      return party.map((o) => ({
-        sessionId: `${s.sessionId}:${o.id}`,
-        tool: o.tool,
-        verb: o.verb,
-        target: o.target,
-        since: o.since || s.updatedAt,
-      }));
-    }
+    // Focus/rotation prefers real agent rows; party size uses claudeSidecarPartySlots.
+    const focus = agents.length > 0 ? agents : busy;
+    return focus.map((o) => ({
+      sessionId: `${s.sessionId}:${o.id}`,
+      tool: o.tool,
+      verb: o.verb,
+      target: o.target,
+      since: o.since || s.updatedAt,
+    }));
   }
   if (!isClaudeActivityBusy(s.activity)) return [];
   const a = s.activity!;
@@ -215,6 +225,20 @@ export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentAct
   ];
 }
 
+/**
+ * Stable party size for the workspace pool.
+ * A "rich" sidecar (2+ slots from Task/agent ops) owns the count so we do not
+ * double-count parent ops + null-cwd orphan files. Otherwise count busy sidecars.
+ */
+export function claudePoolPartyCount(pool: readonly ClaudeSidecarLike[]): number {
+  if (pool.length === 0) return 0;
+  const slots = pool.map(claudeSidecarPartySlots);
+  const maxSlots = Math.max(0, ...slots);
+  const busySidecars = pool.filter((s) => isClaudeSidecarBusy(s)).length;
+  if (maxSlots >= 2) return maxSlots;
+  return Math.max(maxSlots, busySidecars);
+}
+
 /** Merge all busy Claude sessions into one live state for Discord party/ops. */
 export function mergeClaudeLive(
   sidecars: readonly ClaudeSidecarLike[],
@@ -227,6 +251,7 @@ export function mergeClaudeLive(
   if (pool.length === 0) return null;
 
   const concurrent: ClaudeConcurrentActivity[] = pool.flatMap(concurrentFromSidecar);
+  const partyCount = claudePoolPartyCount(pool);
   if (
     concurrent.length === 0 &&
     pool.every((s) => !s.activity && (!s.operations || Object.keys(s.operations).length === 0))
@@ -260,6 +285,7 @@ export function mergeClaudeLive(
         : null,
     tokens: meta.tokens,
     concurrent,
+    partyCount,
   };
 }
 

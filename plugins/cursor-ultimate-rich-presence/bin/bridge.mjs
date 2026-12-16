@@ -256,12 +256,9 @@ function fromHook(payload) {
           : { remove: id },
       };
     }
-    // Task/Agent placeholders only exist until workers hook — drop them so
-    // concurrentFromSidecar can prefer real agent_id rows without under-counting
-    // mid-spawn (3 Tasks → 1 agent flap) or over-counting after SubagentStop.
-    if (!agent && (tool === "Task" || tool === "Agent")) {
-      return { ...base, operationPatch: { remove: id } };
-    }
+    // Keep Task/Agent placeholders for the whole parallel run. Removing them on
+    // PostToolUse before every subagent hooked made Discord flap 3→2→1 (slots
+    // disappeared while Claude UI still showed 3 agents). Stop/Interrupt clears.
     // Short tools: omit activity + operationPatch so merge keeps PreToolUse.
     return base;
   }

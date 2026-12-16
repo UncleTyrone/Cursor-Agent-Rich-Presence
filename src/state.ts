@@ -59,10 +59,16 @@ export interface ClaudeLiveState {
     readonly usedPercentage: number;
   } | null;
   /**
-   * All busy Claude sessions in this workspace. Length > 1 means parallel agents
-   * (Discord party / ops summary). Empty when the primary session is idle.
+   * All busy Claude sessions in this workspace. Used for focus rotation.
+   * Empty when the primary session is idle.
    */
   readonly concurrent: readonly ClaudeConcurrentActivity[];
+  /**
+   * Stable parallel-agent count for Discord "N agents" / party.size.
+   * Prefer this over `concurrent.length` — focus rows can briefly under-count
+   * while Task placeholders and agent_id hooks are still converging.
+   */
+  readonly partyCount: number;
 }
 
 export interface Snapshot {

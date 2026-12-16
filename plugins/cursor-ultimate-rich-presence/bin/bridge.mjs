@@ -288,9 +288,28 @@ function fromHook(payload) {
     // Keep Task/Agent placeholders for the whole parallel run. Removing them on
     // PostToolUse before every subagent hooked made Discord flap 3→2→1 (slots
     // disappeared while Claude UI still showed 3 agents). Stop/Interrupt clears.
+    if (tool === "Task" || tool === "Agent") return base;
+    // Subagent short tools: end to thinking like Bash/Shell agents — leaving the
+    // running Write/Read op stuck Discord on "writing X" until the next tool.
+    if (agent) {
+      const since = Date.now();
+      return {
+        ...base,
+        activity: { tool: null, verb: "thinking", target: null, since },
+        operationPatch: {
+          upsert: {
+            id,
+            kind: "agent",
+            tool: null,
+            verb: "thinking",
+            target: null,
+            since,
+          },
+        },
+      };
+    }
     // Short parent tools: omit activity so merge keeps PreToolUse for Discord
     // coalesce, but remove the op so Write→Grep does not stack into "N agents".
-    if (agent || tool === "Task" || tool === "Agent") return base;
     return { ...base, operationPatch: id ? { remove: id } : undefined };
   }
 
@@ -462,6 +481,8 @@ function bashTarget(command) {
   // A binary name is a bare word. Anything else is a shape we don't understand,
   // and printing what we don't understand is how content escapes.
   if (!binary || !/^[a-z0-9._-]+$/i.test(binary)) return null;
+  // Sole secret-shaped token must not become the presence target (Cursor parity).
+  if (SECRETISH.test(binary)) return null;
 
   // Credential-shaped lines (`npm token`, `gh secret`) collapse to the binary.
   if (SECRETISH.test(cleaned)) return binary;

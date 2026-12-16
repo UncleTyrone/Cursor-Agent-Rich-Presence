@@ -99,6 +99,22 @@ describe("activity lifecycle", () => {
     assert.deepEqual(out.operationPatch, { remove: "toolu_edit" });
   });
 
+  it("THE BUG: subagent short tools end to thinking on PostToolUse", () => {
+    // Leaving the agent Write op running stuck Discord on "writing X" mid-reply.
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PostToolUse",
+      tool_name: "Write",
+      tool_use_id: "toolu_w",
+      agent_id: "agent_writer",
+    });
+    assert.equal(out.activity.verb, "thinking");
+    assert.equal(out.operationPatch.upsert.kind, "agent");
+    assert.equal(out.operationPatch.upsert.id, "agent_writer");
+    assert.equal(out.operationPatch.upsert.tool, null);
+    assert.equal(out.operationPatch.upsert.verb, "thinking");
+  });
+
   it("THE BUG: PreToolUse clears prior short-tool ops (Cursor main-op parity)", () => {
     let ops = applyOperationPatch(
       {},
@@ -395,6 +411,8 @@ describe("targetOf never leaks user content", () => {
     ["Bash", { command: "echo $STRIPE_SECRET | base64" }, "echo"],
     ["Bash", { command: "npm token create" }, "npm"],
     ["Bash", { command: "gh secret set FOO" }, "gh"],
+    // Sole credential-shaped token must not become the target.
+    ["Bash", { command: "sk-live-abc123" }, null],
     ["Grep", { pattern: "AKIA[0-9A-Z]{16}", path: "/w/infra" }, "infra"],
     ["Grep", { pattern: "password" }, null],
     ["Task", { prompt: "the customer list is attached" }, null],

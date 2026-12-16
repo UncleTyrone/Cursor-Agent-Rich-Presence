@@ -88,4 +88,70 @@ describe("mergeClaudeLive", () => {
     assert.equal(live.concurrent.length, 1);
     assert.equal(live.activity?.verb, "running a command");
   });
+
+  it("does not adopt foreign null-cwd agents via an idle rooted IDE_STALE session", () => {
+    const idleRooted = side({
+      sessionId: "idle-here",
+      cwd: folder,
+      updatedAt: now - 60_000,
+      activity: null,
+      sessionTitle: "local work",
+      tokens: { input: 100, output: 10, usedPercentage: 1 },
+    });
+    const foreignOrphan = side({
+      sessionId: "other-project-task",
+      cwd: null,
+      updatedAt: now,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "sleep",
+        since: now,
+      },
+    });
+    const live = mergeClaudeLive([idleRooted, foreignOrphan], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 0);
+    assert.equal(live.sessionTitle, "local work");
+  });
+
+  it("keeps title/tokens/startedAt from rooted parent, not freshest Task orphan", () => {
+    const parent = side({
+      sessionId: "parent",
+      cwd: folder,
+      startedAt: now - 120_000,
+      updatedAt: now - 1_000,
+      sessionTitle: "add rate limiting",
+      model: "Opus",
+      tokens: { input: 15500, output: 1200, usedPercentage: 8 },
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now - 1_000,
+      },
+    });
+    const orphan = side({
+      sessionId: "task-orphan",
+      cwd: null,
+      startedAt: now - 2_000,
+      updatedAt: now,
+      sessionTitle: null,
+      model: null,
+      tokens: null,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "sleep",
+        since: now,
+      },
+    });
+    const live = mergeClaudeLive([parent, orphan], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 2);
+    assert.equal(live.sessionTitle, "add rate limiting");
+    assert.equal(live.tokens?.input, 15500);
+    assert.equal(live.startedAt, now - 120_000);
+    assert.equal(live.model, "Opus");
+  });
 });

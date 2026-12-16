@@ -12,6 +12,9 @@ import {
 } from "../util/claudeIde.js";
 import type { ClaudeConcurrentActivity, ClaudeLiveState } from "../state.js";
 
+/** Null-cwd Task agents must update near a busy rooted sibling — not IDE_STALE alone. */
+export const CLAUDE_ORPHAN_CLUSTER_MS = 15_000;
+
 export interface ClaudeSidecarLike {
   readonly version: number;
   readonly sessionId: string;
@@ -40,8 +43,10 @@ export function isClaudeActivityBusy(
 }
 
 /**
- * Keep rooted workspace sessions, plus null-cwd busy orphans while any rooted
- * session exists (Claude Task agents often omit cwd).
+ * Keep rooted workspace sessions, plus null-cwd busy orphans only while a
+ * **busy** rooted sibling is live nearby in time. An idle rooted sidecar that
+ * merely survives IDE_STALE must not pull every global Task agent into this
+ * workspace (Cursor requires same-parent kinship; Claude has no parent id).
  */
 export function filterClaudeSidecarsForWorkspace(
   sidecars: readonly ClaudeSidecarLike[],
@@ -57,13 +62,46 @@ export function filterClaudeSidecarsForWorkspace(
   if (rooted.length === 0) return [];
 
   const rootedIds = new Set(rooted.map((s) => s.sessionId));
+  const busyRooted = rooted.filter((s) => isClaudeActivityBusy(s.activity));
+  if (busyRooted.length === 0) return rooted;
+
+  const anchor = Math.max(...busyRooted.map((s) => s.updatedAt));
   const orphanBusy = live.filter(
     (s) =>
       !rootedIds.has(s.sessionId) &&
       !s.cwd &&
-      isClaudeActivityBusy(s.activity),
+      isClaudeActivityBusy(s.activity) &&
+      Math.abs(anchor - s.updatedAt) <= CLAUDE_ORPHAN_CLUSTER_MS,
   );
   return [...rooted, ...orphanBusy];
+}
+
+/** Card metadata comes from rooted sessions — not from a short-lived Task orphan. */
+function metaFromPool(
+  pool: readonly ClaudeSidecarLike[],
+  folder: string | undefined,
+  locks: readonly IdeLock[],
+): {
+  sessionId: string;
+  startedAt: number;
+  sessionTitle: string | null;
+  model: string | null;
+  tokens: ClaudeLiveState["tokens"];
+} {
+  const rooted = pool.filter((s) => sidecarBelongsToWorkspace(s.cwd, folder, locks));
+  const metaPool = rooted.length > 0 ? rooted : pool;
+  const byFresh = (a: ClaudeSidecarLike, b: ClaudeSidecarLike) => b.updatedAt - a.updatedAt;
+  const titleSrc = [...metaPool].filter((s) => s.sessionTitle).sort(byFresh)[0];
+  const tokensSrc = [...metaPool].filter((s) => s.tokens).sort(byFresh)[0];
+  const modelSrc = [...metaPool].filter((s) => s.model).sort(byFresh)[0];
+  const earliest = [...metaPool].sort((a, b) => a.startedAt - b.startedAt)[0]!;
+  return {
+    sessionId: titleSrc?.sessionId ?? tokensSrc?.sessionId ?? earliest.sessionId,
+    startedAt: Math.min(...metaPool.map((s) => s.startedAt)),
+    sessionTitle: titleSrc?.sessionTitle ?? null,
+    model: modelSrc?.model ?? earliest.model,
+    tokens: tokensSrc?.tokens ?? null,
+  };
 }
 
 /** Merge all busy Claude sessions into one live state for Discord party/ops. */
@@ -78,11 +116,10 @@ export function mergeClaudeLive(
   if (pool.length === 0) return null;
 
   const busy = pool.filter((s) => isClaudeActivityBusy(s.activity));
-  const primary =
-    (busy.length > 0
-      ? [...busy].sort((a, b) => b.updatedAt - a.updatedAt)[0]
-      : [...pool].sort((a, b) => b.updatedAt - a.updatedAt)[0]) ?? null;
-  if (!primary) return null;
+  if (busy.length === 0 && pool.every((s) => !s.activity)) {
+    // Idle rooted only — still surface the session so Stop→editing can clear later,
+    // but with empty concurrent so isClaudeBusy does not stick on IDE_STALE alone.
+  }
 
   const concurrent: ClaudeConcurrentActivity[] = busy.map((s) => {
     const a = s.activity!;
@@ -100,22 +137,25 @@ export function mergeClaudeLive(
     ? [...concurrent].sort((a, b) => b.since - a.since)[0]!
     : null;
 
+  const meta = metaFromPool(pool, folder, locks);
+  const idlePrimary = [...pool].sort((a, b) => b.updatedAt - a.updatedAt)[0]!;
+
   return {
-    sessionId: primary.sessionId,
-    startedAt: primary.startedAt,
-    sessionTitle: primary.sessionTitle,
-    model: primary.model,
+    sessionId: meta.sessionId,
+    startedAt: meta.startedAt,
+    sessionTitle: meta.sessionTitle,
+    model: meta.model,
     activity: focused
       ? { tool: focused.tool, verb: focused.verb, target: focused.target, since: focused.since }
-      : primary.activity
+      : idlePrimary.activity
         ? {
-            tool: primary.activity.tool,
-            verb: primary.activity.verb,
-            target: primary.activity.target,
-            since: primary.activity.since,
+            tool: idlePrimary.activity.tool,
+            verb: idlePrimary.activity.verb,
+            target: idlePrimary.activity.target,
+            since: idlePrimary.activity.since,
           }
         : null,
-    tokens: primary.tokens,
+    tokens: meta.tokens,
     concurrent,
   };
 }

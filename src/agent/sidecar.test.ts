@@ -4,6 +4,7 @@ import {
   mergeLiveSidecars,
   reapStaleSubagents,
   SUBAGENT_STALE_MS,
+  TAB_STALE_MS,
   type AgentSidecar,
 } from "./sidecar.js";
 import type { AgentOperation } from "./types.js";
@@ -321,5 +322,17 @@ describe("reapStaleSubagents", () => {
     assert.equal(kept.length, 2);
     assert.ok(kept.some((o) => o.id === "c1:main"));
     assert.ok(kept.some((o) => o.id === "c1:sub:fresh"));
+  });
+
+  it("drops aged tab ops quickly", () => {
+    const ops = [
+      op({
+        id: "c1:main",
+        tool: "TabWrite",
+        category: "tab",
+        since: now - TAB_STALE_MS - 1,
+      }),
+    ];
+    assert.equal(reapStaleSubagents(ops, now).length, 0);
   });
 });

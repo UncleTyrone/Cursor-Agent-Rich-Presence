@@ -7,9 +7,9 @@
  * Never blocks or modifies tool input.
  *
  * Permission hooks (preToolUse, beforeShell*, beforeMCP*, beforeReadFile,
- * subagentStart) must print `{"permission":"allow"}` — empty stdout + exit 0
- * is treated as invalid JSON and Cursor blocks the action. On hard failure,
- * exit non-zero so Cursor fail-opens.
+ * beforeTabFileRead, subagentStart) must print `{"permission":"allow"}` —
+ * empty stdout + exit 0 is treated as invalid JSON and Cursor blocks the
+ * action. On hard failure, exit non-zero so Cursor fail-opens.
  *
  * Liveness: do not stamp process.ppid — Cursor's hook parent is the IDE or a
  * short-lived shell, not a session process. Sidecars use pid:null and the
@@ -77,6 +77,7 @@ const PERMISSION_EVENTS = new Set([
   "beforeShellExecution",
   "beforeMCPExecution",
   "beforeReadFile",
+  "beforeTabFileRead",
   "subagentStart",
 ]);
 
@@ -132,6 +133,7 @@ function readStdin() {
 }
 
 const SUBAGENT_STALE_MS = 5 * 60 * 1000;
+const TAB_STALE_MS = 15_000;
 
 function applyPayload(payload) {
   const event = payload.hook_event_name;
@@ -396,6 +398,7 @@ function subagentOpId(conversationId, payload) {
 
 function reapStaleSubagents(operations, now) {
   return operations.filter((op) => {
+    if (op.category === "tab") return now - op.since <= TAB_STALE_MS;
     if (op.kind !== "subagent") return true;
     return now - op.since <= SUBAGENT_STALE_MS;
   });

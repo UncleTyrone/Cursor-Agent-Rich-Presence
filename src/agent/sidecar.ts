@@ -203,13 +203,17 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
 
 /** Background Tasks often never emit subagentStop — drop aged worker rows. */
 export const SUBAGENT_STALE_MS = 5 * 60 * 1000;
+/** Tab completions are momentary — do not hold Agent presence for 30m. */
+export const TAB_STALE_MS = 15_000;
 
 export function reapStaleSubagents(
   operations: readonly AgentOperation[],
   now: number,
   ttlMs: number = SUBAGENT_STALE_MS,
+  tabTtlMs: number = TAB_STALE_MS,
 ): AgentOperation[] {
   return operations.filter((op) => {
+    if (op.category === "tab") return now - op.since <= tabTtlMs;
     if (op.kind !== "subagent") return true;
     return now - op.since <= ttlMs;
   });

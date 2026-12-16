@@ -142,6 +142,8 @@ describe("cursor agent bridge", () => {
   it("classifies permission events", () => {
     assert.equal(isPermissionEvent("preToolUse"), true);
     assert.equal(isPermissionEvent("beforeShellExecution"), true);
+    assert.equal(isPermissionEvent("beforeReadFile"), true);
+    assert.equal(isPermissionEvent("beforeTabFileRead"), true);
     assert.equal(isPermissionEvent("postToolUse"), false);
     assert.equal(isPermissionEvent("stop"), false);
   });

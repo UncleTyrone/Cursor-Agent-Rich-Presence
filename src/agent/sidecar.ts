@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { TOOL_HOLD_MS } from "../presence/toolHold.js";
 import { belongsTo } from "../util/paths.js";
 import { isTaskPlaceholder, type AgentOperation, type CursorAgentLiveState } from "./types.js";
 
@@ -306,7 +307,12 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     if (spawnExtras.length > 0) best = [...best, ...spawnExtras];
   }
 
-  const sorted = [...best].sort((a, b) => a.startedAt - b.startedAt);
+  const sorted = [...best]
+    .sort((a, b) => a.startedAt - b.startedAt)
+    // Per-sidecar: quiet leftover Write/Read → thinking so a finished worker
+    // cannot keep "writing …" while a sibling's mid-turn thinking refreshes
+    // the party clock (partyQuiet never trips).
+    .map((s) => expireQuietShortTools(s, now));
   // Prefer a real root sidecar as primary when the family key is a missing parent.
   const primary =
     sorted.find((s) => {
@@ -613,6 +619,39 @@ export const AGENT_HOOK_IDLE_MS = 3 * 60 * 1000;
 function isShellRunningOp(op: AgentOperation): boolean {
   if (op.phase !== "running") return false;
   return op.category === "shell" || op.tool === "Shell" || op.tool === "Bash";
+}
+
+function isShortRunningTool(op: AgentOperation): boolean {
+  if (isTaskPlaceholder(op) || op.category === "tab") return false;
+  if (op.phase === "thinking" || op.category === "thinking") return false;
+  if (isShellRunningOp(op)) return false;
+  if (op.category === "mcp" || (op.tool != null && /^mcp:/i.test(op.tool))) return false;
+  return op.phase === "running" || op.tool != null;
+}
+
+/**
+ * When a sidecar has been quiet past TOOL_HOLD_MS, leftover short tools from
+ * skipped stop / old postToolUse-keep must become thinking — otherwise a
+ * sibling with fresh thinking keeps party updatedAt hot and stale Write owns
+ * the card for AGENT_ABANDONED_RUNNING_MS.
+ */
+function expireQuietShortTools(s: AgentSidecar, now: number): AgentSidecar {
+  if (now - s.updatedAt <= TOOL_HOLD_MS) return s;
+  let changed = false;
+  const operations = s.operations.map((o) => {
+    if (!isShortRunningTool(o)) return o;
+    changed = true;
+    return {
+      ...o,
+      tool: null,
+      verb: "thinking",
+      target: null,
+      phase: "thinking" as const,
+      category: "thinking" as const,
+      since: Math.max(o.since, s.updatedAt),
+    };
+  });
+  return changed ? { ...s, operations } : s;
 }
 
 export function isAgentSidecarLive(sidecar: AgentSidecar, now: number): boolean {

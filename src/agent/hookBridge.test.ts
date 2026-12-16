@@ -62,7 +62,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]?.phase, "thinking");
   });
 
-  it("keeps the tool on postToolUse so short Writes still reach Discord", () => {
+  it("THE BUG: short tools end to thinking on postToolUse (toolHold coalesces)", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -72,15 +72,15 @@ describe("applyHookEvent", () => {
       1,
     );
     assert.ok(state && state !== "delete");
-    const held = applyHookEvent(
+    const ended = applyHookEvent(
       state,
       { ...base, hook_event_name: "postToolUse", tool_name: "Write" },
       3,
       1,
     );
-    assert.ok(held && held !== "delete");
-    assert.equal(held.operations[0]!.tool, "Write");
-    assert.equal(held.operations[0]!.verb, "writing");
+    assert.ok(ended && ended !== "delete");
+    assert.equal(ended.operations[0]!.tool, null);
+    assert.equal(ended.operations[0]!.phase, "thinking");
   });
 
   it("records afterFileEdit as a write instead of thinking", () => {
@@ -308,6 +308,7 @@ describe("applyHookEvent", () => {
       3,
     );
     assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.phase, "thinking");
     state = applyHookEvent(
       state,
       {

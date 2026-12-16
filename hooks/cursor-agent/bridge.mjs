@@ -303,13 +303,12 @@ function applyPayloadLocked(payload, conversationId, event) {
   }
 
   if (event === "postToolUse") {
-    const tool = str(payload.tool_name);
-    // Same cancel/finish path for Shell/Bash via postToolUse when Cursor
-    // skips afterShellExecution. Short tools still keep the verb for coalesce.
-    if (tool === "Shell" || tool === "Bash" || (tool && /^mcp:/i.test(tool))) {
-      return endLongRunningTool(conversationId, base, payload, model, now);
-    }
-    return write(conversationId, base);
+    // Every finished tool → mid-turn thinking. Short Writes used to stay
+    // phase:running so Discord coalesce could see them; that left leftover
+    // Write/Read stuck for 20s when a sibling was still thinking (party never
+    // quiet) and flashed Editing on CLI where afterAgentThought never fires.
+    // Coalesce is toolHold in the extension (latches Write, replays briefly).
+    return endLongRunningTool(conversationId, base, payload, model, now);
   }
 
   return write(conversationId, base);

@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
+import { TOOL_HOLD_MS } from "../presence/toolHold.js";
 import {
   AGENT_ABANDONED_RUNNING_MS,
   AGENT_HOOK_IDLE_MS,
@@ -504,8 +505,9 @@ describe("mergeLiveSidecars", () => {
   });
 
   it("THE BUG: party must not drop co-spawned workers during between-tool sleeps", () => {
-    // Writer/searcher/shell sleep 4–8s between hooks — old PARALLEL_CLUSTER_MS=3s
-    // dropped quiet workers so Discord flapped 3→1→2 agents.
+    // Writer/searcher sleep 4–8s between hooks — old PARALLEL_CLUSTER_MS=3s
+    // dropped quiet workers so Discord flapped 3→1→2 agents. Quiet short tools
+    // expire to thinking (focus shows Shell only) but partyCount must stay 3.
     const writer = side({
       conversationId: "writer",
       parentConversationId: null,
@@ -556,11 +558,8 @@ describe("mergeLiveSidecars", () => {
     });
     const merged = mergeLiveSidecars([writer, searcher, shell], now);
     assert.ok(merged);
-    assert.equal(
-      merged.operations.length,
-      3,
-      `expected all 3 agents despite update skew, got ${merged.operations.map((o) => o.id).join(",")}`,
-    );
+    assert.equal(merged.partyCount, 3, "co-spawned peers must stay in the party");
+    assert.ok(merged.operations.some((o) => o.tool === "Shell"));
   });
 
   it("THE BUG: thinking peer still counts while siblings run tools (no 3→2 flap)", () => {
@@ -757,6 +756,50 @@ describe("mergeLiveSidecars", () => {
       null,
       "done party with leftover file tools + thinking must go to editing",
     );
+  });
+
+  it("THE BUG: quiet leftover Write must not stick while a sibling is mid-turn thinking", () => {
+    // Writer finished (skipped stop) with phase:running Write; searcher still
+    // thinking and refreshing updatedAt. Old merge never partyQuiet'd → stale
+    // "writing …" for up to AGENT_ABANDONED_RUNNING_MS.
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 10_000,
+      updatedAt: now - TOOL_HOLD_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 30_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 9_000,
+      updatedAt: now - 100,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+          since: now - 5_000,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([writer, searcher], now);
+    assert.ok(merged);
+    assert.equal(merged.partyCount, 2);
+    assert.equal(merged.operations.some((o) => o.tool === "Write"), false);
+    assert.ok(merged.operations.some((o) => o.phase === "thinking" || o.category === "thinking"));
   });
 
   it("THE BUG: multi-agent mid-turn thinking must not flash Editing after quiet gap", () => {

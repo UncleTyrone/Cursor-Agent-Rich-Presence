@@ -174,17 +174,9 @@ export function applyHookEvent(
   }
 
   if (event === "postToolUse") {
-    const tool = str(payload.tool_name);
-    // Same cancel/finish path for Shell/Bash/MCP when Cursor skips afterShell*.
-    // Short tools keep the verb for Discord coalesce (toolHold on the reader).
-    if (
-      tool === "Shell" ||
-      tool === "Bash" ||
-      (tool != null && /^mcp:/i.test(tool))
-    ) {
-      return endLongRunningTool(base, conversationId, payload, model, now);
-    }
-    return base;
+    // Match production bridge: every finished tool → mid-turn thinking.
+    // Short-tool coalesce is toolHold on the extension reader.
+    return endLongRunningTool(base, conversationId, payload, model, now);
   }
 
   if (event === "postToolUseFailure") {

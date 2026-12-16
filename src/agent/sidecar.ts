@@ -96,7 +96,10 @@ function familyPresence(family: readonly AgentSidecar[], now: number): number {
     for (const o of reapStaleSubagents(s.operations, now)) {
       // Tab is not Agent work — rank 0 so it never displaces thinking/tools.
       if (o.category === "tab") continue;
-      if (o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking")) {
+      // Task / kind:subagent are placeholders — same tier as thinking, below real tools.
+      if (o.tool === "Task" || o.kind === "subagent") {
+        rank = Math.max(rank, 1);
+      } else if (o.phase === "running" || (o.tool != null && o.phase !== "thinking")) {
         rank = Math.max(rank, 2);
       } else if (o.phase === "thinking" || o.category === "thinking") {
         rank = Math.max(rank, 1);
@@ -190,6 +193,12 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
         if (op.kind === "subagent") continue;
         if (op.tool === "Task") continue;
         if (op.phase === "thinking" || op.category === "thinking") continue;
+      } else if (
+        (op.phase === "thinking" || op.category === "thinking") &&
+        s.conversationId !== primary.conversationId
+      ) {
+        // Idle family: one thinking headline from the primary, not N finished workers.
+        continue;
       }
       ops.set(op.id, op);
     }

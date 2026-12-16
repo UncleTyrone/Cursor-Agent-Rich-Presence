@@ -168,6 +168,32 @@ describe("mergeLiveSidecars", () => {
     assert.equal(fresher.operations.some((o) => o.id === "parent:main"), false);
   });
 
+  it("prefers a real-tool family over a fresher Task-placeholder family", () => {
+    const busy = side({
+      conversationId: "busy",
+      startedAt: now - 60_000,
+      updatedAt: now - 5_000,
+      operations: [op({ id: "busy:main" })],
+    });
+    const placeholders = side({
+      conversationId: "placeholders",
+      startedAt: now - 30_000,
+      updatedAt: now,
+      operations: [
+        op({ id: "placeholders:main", tool: "Task", category: "task" }),
+        op({
+          id: "placeholders:sub",
+          kind: "subagent",
+          tool: "Task",
+          category: "task",
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([busy, placeholders], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "busy");
+  });
+
   it("prefers a busy family over a fresher empty sessionStart", () => {
     const busy = side({
       conversationId: "busy",

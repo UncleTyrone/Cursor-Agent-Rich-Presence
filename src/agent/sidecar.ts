@@ -186,6 +186,11 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
         (o.phase === "running" || (o.tool != null && o.phase !== "thinking")),
     ),
   );
+  const hasThinking = sorted.some((s) =>
+    reapStaleSubagents(s.operations, now).some(
+      (o) => o.phase === "thinking" || o.category === "thinking",
+    ),
+  );
   const ops = new Map<string, AgentOperation>();
   let updatedAt = primary.updatedAt;
   let model = primary.model;
@@ -193,15 +198,20 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
     for (const op of s.operations) {
-      if (isTaskPlaceholder(op)) continue;
       if (hasRealToolWork) {
+        // Busy: drop Task placeholders and thinking; keep real tools (incl. kind:subagent).
+        if (isTaskPlaceholder(op)) continue;
         if (op.phase === "thinking" || op.category === "thinking") continue;
-      } else if (
-        (op.phase === "thinking" || op.category === "thinking") &&
-        s.conversationId !== primary.conversationId
-      ) {
-        // Idle family: one thinking headline from the primary, not N finished workers.
-        continue;
+      } else {
+        // Idle: keep Task-only visibility (delegating before workers emit tools).
+        // Prefer a thinking headline over leftover "delegating" once stop has fired.
+        if (hasThinking && isTaskPlaceholder(op)) continue;
+        if (
+          (op.phase === "thinking" || op.category === "thinking") &&
+          s.conversationId !== primary.conversationId
+        ) {
+          continue;
+        }
       }
       ops.set(op.id, op);
     }

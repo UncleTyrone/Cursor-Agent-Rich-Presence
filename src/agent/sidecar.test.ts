@@ -247,7 +247,7 @@ describe("mergeLiveSidecars", () => {
     assert.equal(vsPeer.conversationId, "peer");
   });
 
-  it("drops leftover Task placeholders when the family is idle", () => {
+  it("drops leftover Task placeholders when idle thinking remains", () => {
     const parent = side({
       conversationId: "parent",
       startedAt: now - 5_000,
@@ -294,6 +294,47 @@ describe("mergeLiveSidecars", () => {
     assert.equal(merged.operations.some((o) => o.tool === "Task"), false);
     assert.equal(merged.operations.length, 1);
     assert.equal(merged.operations[0]?.id, "parent:think");
+  });
+
+  it("keeps Task-only ops so delegating stays visible before workers emit tools", () => {
+    const parent = side({
+      conversationId: "parent",
+      startedAt: now - 5_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "parent:main",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          category: "task",
+        }),
+        op({
+          id: "parent:sub:w1",
+          kind: "subagent",
+          tool: "Task",
+          category: "task",
+        }),
+      ],
+    });
+    const thinkingPeer = side({
+      conversationId: "peer",
+      startedAt: now - 60_000,
+      updatedAt: now - 1_000,
+      operations: [
+        op({
+          id: "peer:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([parent, thinkingPeer], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "parent");
+    assert.ok(merged.operations.some((o) => o.id === "parent:main"));
+    assert.ok(merged.operations.some((o) => o.tool === "Task"));
   });
 
   it("prefers a busy family over a fresher empty sessionStart", () => {

@@ -58,7 +58,7 @@ describe("focusOperation", () => {
     assert.equal(focusOperation([a, b], 5_000, 5_000)?.id, "b");
   });
 
-  it("THE BUG: Grep beats pace sleep (Claude card must not stick on sleep)", () => {
+  it("sleep Bash has full shell priority (not demoted under Grep)", () => {
     const sleep = {
       id: "sleep",
       since: 200,
@@ -75,9 +75,9 @@ describe("focusOperation", () => {
       verb: "searching",
       target: "tmp-claude-presence-live",
     };
-    assert.equal(focusOperation([sleep, grep], 0, 5_000)?.id, "grep");
-    assert.equal(operationPriority(sleep), 8);
-    assert.ok(operationPriority(grep) > operationPriority(sleep));
+    assert.equal(operationPriority(sleep), 40);
+    assert.ok(operationPriority(sleep) > operationPriority(grep));
+    assert.equal(focusOperation([sleep, grep], 0, 5_000)?.id, "sleep");
   });
 
   it("THE BUG: does not rotate sleep→sleep when a file edit is also live", () => {

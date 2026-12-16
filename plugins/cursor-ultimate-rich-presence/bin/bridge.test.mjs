@@ -117,7 +117,7 @@ describe("activity lifecycle", () => {
     assert.equal(out.activity.verb, "thinking");
   });
 
-  it("THE BUG: pace sleep PreToolUse must not steal the card from Write/Grep", () => {
+  it("sleep Bash reports on PreToolUse like any other command", () => {
     const out = fromHook({
       ...base,
       hook_event_name: "PreToolUse",
@@ -125,18 +125,20 @@ describe("activity lifecycle", () => {
       tool_input: { command: "sleep 5" },
       tool_use_id: "toolu_sleep",
     });
-    assert.equal(out.activity, undefined);
-    assert.equal(out.operationPatch, undefined);
+    assert.equal(out.activity.tool, "Bash");
+    assert.equal(out.activity.verb, "running a command");
+    assert.equal(out.activity.target, "sleep");
   });
 
-  it("pace sleep with trailing echo still ignored", () => {
+  it("sleep with trailing echo still reports on PreToolUse", () => {
     const out = fromHook({
       ...base,
       hook_event_name: "PreToolUse",
       tool_name: "Bash",
       tool_input: { command: "sleep 1; echo agent3 start" },
     });
-    assert.equal(out.activity, undefined);
+    assert.equal(out.activity.tool, "Bash");
+    assert.equal(out.activity.verb, "running a command");
   });
 
   it("real shell work still reports on PreToolUse", () => {

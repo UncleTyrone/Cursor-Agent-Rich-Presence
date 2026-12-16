@@ -33,6 +33,13 @@ export class DiscordClient implements vscode.Disposable {
   private backoffAttempt = 0;
   private reconnectTimer: NodeJS.Timeout | undefined;
   private disposed = false;
+  /**
+   * Serializes connect/disconnect. applyEnablement void-fires both; without a
+   * queue, connect could see state===connected during disconnect's inFlight
+   * wait, openSocket would no-op, then disconnect would tear down and leave
+   * applicationId set with no socket and no reconnect timer.
+   */
+  private opChain: Promise<void> = Promise.resolve();
 
   private readonly emitter = new vscode.EventEmitter<ConnectionState>();
   readonly onStateChange = this.emitter.event;
@@ -41,7 +48,20 @@ export class DiscordClient implements vscode.Disposable {
     return this.state;
   }
 
+  private enqueueOp(fn: () => Promise<void>): Promise<void> {
+    const run = this.opChain.then(fn, fn);
+    this.opChain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
   async connect(applicationId: string): Promise<void> {
+    return this.enqueueOp(() => this.connectLocked(applicationId));
+  }
+
+  private async connectLocked(applicationId: string): Promise<void> {
     if (this.disposed) return;
     // Changing applicationId while connected used to no-op in openSocket
     // (already connected) — Discord kept the old app until manual reconnect.
@@ -50,7 +70,8 @@ export class DiscordClient implements vscode.Disposable {
       this.applicationId !== applicationId &&
       (this.state === "connected" || this.state === "connecting")
     ) {
-      await this.disconnect();
+      // Locked path — do not enqueue disconnect (would deadlock on opChain).
+      await this.disconnectLocked();
     }
     this.applicationId = applicationId;
     await this.openSocket();
@@ -266,7 +287,11 @@ export class DiscordClient implements vscode.Disposable {
     log.debug(`reconnecting in ${delay}ms`);
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
-      void this.openSocket();
+      // Queue behind any in-flight disconnect/connect from enablement toggles.
+      void this.enqueueOp(async () => {
+        if (this.disposed || !this.applicationId) return;
+        await this.openSocket();
+      });
     }, delay);
   }
 
@@ -301,6 +326,10 @@ export class DiscordClient implements vscode.Disposable {
   }
 
   async disconnect(): Promise<void> {
+    return this.enqueueOp(() => this.disconnectLocked());
+  }
+
+  private async disconnectLocked(): Promise<void> {
     this.clearTimers();
     // Drop applicationId before waiting/teardown so a late setActivity reject
     // cannot scheduleReconnect after disable / ignored workspace / leadership loss.

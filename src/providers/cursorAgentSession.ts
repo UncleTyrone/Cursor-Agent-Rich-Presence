@@ -48,16 +48,18 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   }
 
   updateConfig(config: Config): void {
-    const installed = this.store.current.cursorHooksInstalled;
-    const wasActive = hooksLiveEnabled(this.config, installed);
+    // Use watcher presence — not hooksLiveEnabled(oldConfig, store) — because
+    // reconfigure installs hooks first and flips cursorHooksInstalled before we
+    // run, which would make wasActive true and skip start() on enable.
+    const wasWatching = this.watcher !== undefined;
     this.config = config;
-    const nowActive = hooksLiveEnabled(config, this.store.current.cursorHooksInstalled);
-    if (wasActive && !nowActive) {
+    const nowActive = this.liveEnabled();
+    if (wasWatching && !nowActive) {
       this.stop();
       this.clearSidecarFiles();
       this.store.patch({ cursorAgentLive: null });
       this.store.flush();
-    } else if (!wasActive && nowActive) {
+    } else if (!wasWatching && nowActive) {
       // Drop zombies rewritten by in-flight bridges after the disable clear.
       this.start({ purge: true });
     }

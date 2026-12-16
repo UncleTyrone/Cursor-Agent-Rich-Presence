@@ -228,11 +228,10 @@ function applyPayloadLocked(payload, conversationId, event) {
   if (event === "postToolUseFailure") {
     const tool = str(payload.tool_name);
     const id = opId(conversationId, payload, tool);
-    const existing = base.operations.find((o) => o.id === id);
-    if (!existing) return write(conversationId, base);
+    // Drop the op — leaving phase:"failed" kept Discord on "running a command".
     return write(conversationId, {
       ...base,
-      operations: upsert(base.operations, { ...existing, phase: "failed", since: now }),
+      operations: base.operations.filter((o) => o.id !== id),
     });
   }
 

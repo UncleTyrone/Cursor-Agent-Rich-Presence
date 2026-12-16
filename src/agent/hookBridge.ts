@@ -147,10 +147,8 @@ export function applyHookEvent(
   if (event === "postToolUseFailure") {
     const tool = str(payload.tool_name);
     const id = opId(conversationId, payload, tool);
-    const existing = base.operations.find((o) => o.id === id);
-    if (!existing) return base;
-    const failed: AgentOperation = { ...existing, phase: "failed", since: now };
-    return { ...base, operations: upsertOp(base.operations, failed) };
+    // Drop the op — leaving phase:"failed" kept Discord on "running a command".
+    return { ...base, operations: base.operations.filter((o) => o.id !== id) };
   }
 
   if (event === "subagentStop") {

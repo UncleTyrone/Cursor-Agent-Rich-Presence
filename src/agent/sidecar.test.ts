@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
+  AGENT_ABANDONED_RUNNING_MS,
   AGENT_HOOK_IDLE_MS,
   filterAgentSidecarsForWorkspace,
   isAgentSidecarLive,
@@ -92,13 +93,16 @@ describe("mergeLiveSidecars", () => {
   });
 
   it("picks the most recently active family", () => {
+    // Different spawn eras — must not cluster; freshest family wins.
     const old = side({
       conversationId: "old",
+      startedAt: now - 600_000,
       updatedAt: now - 10_000,
       operations: [op({ id: "old:main" })],
     });
     const neu = side({
       conversationId: "new",
+      startedAt: now - 1_000,
       updatedAt: now,
       operations: [op({ id: "new:main" })],
     });
@@ -416,6 +420,66 @@ describe("mergeLiveSidecars", () => {
     );
     assert.ok(merged.operations.some((o) => o.id === "ba41689b:main"));
     assert.ok(merged.operations.some((o) => o.id === "41b3c606:main"));
+  });
+
+  it("THE BUG: party must not drop co-spawned workers during between-tool sleeps", () => {
+    // Writer/searcher/shell sleep 4–8s between hooks — old PARALLEL_CLUSTER_MS=3s
+    // dropped quiet workers so Discord flapped 3→1→2 agents.
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 10_000,
+      updatedAt: now - 7_000, // quiet for 7s (sleeping)
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 7_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 9_000,
+      updatedAt: now - 5_000,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: "Grep",
+          verb: "searching",
+          category: "search",
+          since: now - 5_000,
+        }),
+      ],
+    });
+    const shell = side({
+      conversationId: "shell",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 8_500,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "shell:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([writer, searcher, shell], now);
+    assert.ok(merged);
+    assert.equal(
+      merged.operations.length,
+      3,
+      `expected all 3 agents despite update skew, got ${merged.operations.map((o) => o.id).join(",")}`,
+    );
   });
 
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {
@@ -1035,17 +1099,49 @@ describe("isAgentSidecarLive", () => {
     assert.equal(isAgentSidecarLive(dead, now), false);
   });
 
-  it("keeps a sidecar with a still-fresh running tool", () => {
+  it("keeps a long Shell even when hooks have been quiet past abandon window", () => {
     const live = side({
-      updatedAt: now - AGENT_HOOK_IDLE_MS - 1,
-      operations: [op({ since: now - 10_000 })],
+      updatedAt: now - AGENT_ABANDONED_RUNNING_MS - 1,
+      operations: [op({ tool: "Shell", category: "shell", since: now - 60_000 })],
     });
     assert.equal(isAgentSidecarLive(live, now), true);
   });
 
-  it("keeps mid-turn thinking even when updatedAt is past AGENT_HOOK_IDLE_MS", () => {
+  it("THE BUG: drops finished Task Write/Read when hooks go quiet (no stop)", () => {
+    // Workers skip stop; leftover phase:running Write stuck Discord on agent1-b.
+    const stuck = side({
+      updatedAt: now - AGENT_ABANDONED_RUNNING_MS - 1,
+      operations: [
+        op({
+          id: "w:main",
+          tool: "Write",
+          verb: "writing",
+          target: "agent1-b.ts",
+          category: "write",
+          since: now - 30_000,
+        }),
+      ],
+    });
+    assert.equal(isAgentSidecarLive(stuck, now), false);
+  });
+
+  it("keeps a Write that still has recent hook traffic (between-tool sleep)", () => {
+    const live = side({
+      updatedAt: now - 7_000, // under AGENT_ABANDONED_RUNNING_MS
+      operations: [
+        op({
+          tool: "Write",
+          category: "write",
+          since: now - 7_000,
+        }),
+      ],
+    });
+    assert.equal(isAgentSidecarLive(live, now), true);
+  });
+
+  it("drops stale thinking when hooks have been quiet past abandon window", () => {
     const thinking = side({
-      updatedAt: now - AGENT_HOOK_IDLE_MS - 1,
+      updatedAt: now - AGENT_ABANDONED_RUNNING_MS - 1,
       operations: [
         op({
           id: "c1:main",
@@ -1057,7 +1153,7 @@ describe("isAgentSidecarLive", () => {
         }),
       ],
     });
-    assert.equal(isAgentSidecarLive(thinking, now), true);
+    assert.equal(isAgentSidecarLive(thinking, now), false);
   });
 });
 

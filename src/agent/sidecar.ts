@@ -96,18 +96,23 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
 }
 
 /**
- * Unlinked Task workers that omit parent_conversation_id still share a spawn
- * window — cluster tool-busy singleton families within this skew for party size.
- * `updatedAt` alone is too weak: two unrelated chats in the same folder can
- * overlap within 3s. Also require `startedAt` within PARALLEL_SPAWN_MS so only
- * co-spawned workers merge, not long-lived parallel chats.
+ * @deprecated Kept for tests — party clustering no longer uses a tight
+ * updatedAt window (agents sleep between tools and fell out of the party).
  */
 export const PARALLEL_CLUSTER_MS = 3_000;
 /**
  * Task/Composer workers from one spawn share a start window. Keep tight so two
  * Agent chats opened a minute apart in the same folder never form a false party.
+ * Once co-spawned, stay clustered while each family is still tool-busy — do not
+ * require fresh updatedAt (sleeps between Write/Grep dropped the party count).
  */
 export const PARALLEL_SPAWN_MS = 15_000;
+/**
+ * No hook traffic this long ⇒ abandon leftover Write/Read/Grep (not shells).
+ * Task workers often skip `stop`, so hasRunning alone stuck Discord on the last
+ * file tool for 25–90s. Must stay above intentional between-tool sleeps (~8s).
+ */
+export const AGENT_ABANDONED_RUNNING_MS = 20_000;
 
 function pickBestFamily(
   families: readonly (readonly AgentSidecar[])[],
@@ -210,40 +215,29 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     // other chat that also has a tool running in this workspace.
     const linked = toolBusy.filter((f) => f.length > 1);
     const singletons = toolBusy.filter((f) => f.length === 1);
-    // Co-spawned unlinked Task workers (null parent) — cluster by update+start.
+    // Co-spawned unlinked Task workers — membership is startedAt only.
+    // Requiring updatedAt within 3s dropped sleeping workers (4–8s gaps) from
+    // party size while they were still mid-sequence.
     const clusterUnlinked = (families: typeof toolBusy): AgentSidecar[] => {
       if (families.length === 0) return [];
-      const freshest = Math.max(
-        ...families.map((f) => Math.max(...f.map((s) => s.updatedAt))),
-      );
       const freshestStart = Math.max(
         ...families.map((f) => Math.max(...f.map((s) => s.startedAt))),
       );
       const cluster = families.filter((f) => {
-        const maxUpdated = Math.max(...f.map((s) => s.updatedAt));
         const maxStarted = Math.max(...f.map((s) => s.startedAt));
-        return (
-          freshest - maxUpdated <= PARALLEL_CLUSTER_MS &&
-          freshestStart - maxStarted <= PARALLEL_SPAWN_MS
-        );
+        return freshestStart - maxStarted <= PARALLEL_SPAWN_MS;
       });
       return cluster.length > 1 ? cluster.flat() : [];
     };
 
     if (linked.length > 0) {
       // Best linked family, plus unlinked workers co-spawned near the family's
-      // newest start (partial parent stamping). Gate on linkedLatest — not
-      // linkedEarliest — or a long-lived parent absorbs every chat opened
-      // during its lifetime when tools briefly overlap.
+      // newest start (partial parent stamping). Spawn window only — not update skew.
       const linkedBest = pickBestFamily(linked, now);
       const linkedLatest = Math.max(...linkedBest.map((s) => s.startedAt));
-      const linkedUpdated = Math.max(...linkedBest.map((s) => s.updatedAt));
       const extras = singletons.filter((f) => {
         const s = f[0]!;
-        return (
-          Math.abs(linkedUpdated - s.updatedAt) <= PARALLEL_CLUSTER_MS &&
-          Math.abs(linkedLatest - s.startedAt) <= PARALLEL_SPAWN_MS
-        );
+        return Math.abs(linkedLatest - s.startedAt) <= PARALLEL_SPAWN_MS;
       });
       best = extras.length > 0 ? [...linkedBest, ...extras.flat()] : linkedBest;
     } else {
@@ -473,20 +467,28 @@ const STALE_MS = 6 * 60 * 60 * 1000;
 /** No hook traffic for this long + no live running op → not an active Agent. */
 export const AGENT_HOOK_IDLE_MS = 3 * 60 * 1000;
 
+function isShellRunningOp(op: AgentOperation): boolean {
+  if (op.phase !== "running") return false;
+  return op.category === "shell" || op.tool === "Shell" || op.tool === "Bash";
+}
+
 export function isAgentSidecarLive(sidecar: AgentSidecar, now: number): boolean {
   if (now - sidecar.updatedAt > STALE_MS) return false;
   if (typeof sidecar.pid === "number" && !isProcessAlive(sidecar.pid)) return false;
 
+  const quietFor = now - sidecar.updatedAt;
   const ops = reapStaleSubagents(sidecar.operations, now);
-  const hasRunning = ops.some((o) => o.phase === "running");
-  if (hasRunning) return true;
-  // Mid-turn thinking/responding is active work — do not idle-reap the sidecar
-  // while those ops still survive THINKING_STALE_MS.
-  const hasThinking = ops.some(
-    (o) => o.phase === "thinking" || o.category === "thinking",
-  );
-  if (hasThinking) return true;
-  // Empty after reap: require recent hook activity.
-  if (now - sidecar.updatedAt > AGENT_HOOK_IDLE_MS) return false;
+
+  // Finished Task workers skip `stop` and leave phase:"running" Write/Read.
+  // After a quiet gap (longer than between-tool sleeps), drop the sidecar so
+  // Discord returns to editing — unless a long Shell is still in flight.
+  if (quietFor > AGENT_ABANDONED_RUNNING_MS) {
+    if (ops.some(isShellRunningOp)) return true;
+    return false;
+  }
+
+  if (ops.some((o) => o.phase === "running")) return true;
+  if (ops.some((o) => o.phase === "thinking" || o.category === "thinking")) return true;
+  if (quietFor > AGENT_HOOK_IDLE_MS) return false;
   return true;
 }

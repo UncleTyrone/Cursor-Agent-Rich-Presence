@@ -31,26 +31,26 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.target, "npm run");
   });
 
-  it("flips main to mid-turn thinking on postToolUse", () => {
+  it("holds the tool through postToolUse so short Writes can hit Discord", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
       state,
-      { ...base, hook_event_name: "preToolUse", tool_name: "Read", tool_input: { file_path: "/w/a.ts" } },
+      { ...base, hook_event_name: "preToolUse", tool_name: "Write", tool_input: { file_path: "/w/a.ts" } },
       2,
       1,
     );
     assert.ok(state && state !== "delete");
     const held = applyHookEvent(
       state,
-      { ...base, hook_event_name: "postToolUse", tool_name: "Read" },
+      { ...base, hook_event_name: "postToolUse", tool_name: "Write" },
       3,
       1,
     );
     assert.ok(held && held !== "delete");
-    assert.equal(held.operations[0]!.phase, "thinking");
-    assert.equal(held.operations[0]!.verb, "thinking");
-    assert.equal(held.operations[0]!.tool, null);
+    assert.equal(held.operations[0]!.tool, "Write");
+    assert.equal(held.operations[0]!.phase, "running");
+    assert.equal(held.operations[0]!.target, "a.ts");
   });
 
   it("clears ops on stop so Discord does not show thinking between turns", () => {

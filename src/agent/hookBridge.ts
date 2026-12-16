@@ -139,19 +139,10 @@ export function applyHookEvent(
     event === "afterMCPExecution" ||
     event === "afterFileEdit"
   ) {
-    // Tool finished → agent is deciding the next step. Show mid-turn thinking
-    // until the next preToolUse or stop. Holding the finished tool made Discord
-    // lag a whole tool behind and never surface "thinking".
-    // Keep parallel subagents / Tab; only the finished main (or this sub) flips.
-    const sub = subagentOpId(conversationId, payload);
-    if (sub) {
-      const thinking = midTurnThinking(sub, `${conversationId}:main`, model, now);
-      return { ...base, operations: upsertOp(base.operations, thinking) };
-    }
-    const mainId = `${conversationId}:main`;
-    const thinking = midTurnThinking(mainId, null, model, now);
-    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
-    return { ...base, operations: upsertOp(ops, thinking) };
+    // Hold the finished tool. Flipping to thinking here meant short Writes were
+    // gone before Discord's ~5s coalesce could show them — card stuck on Editing.
+    // Mid-turn thinking still comes from afterAgentThought when no tool is held.
+    return base;
   }
 
   if (event === "postToolUseFailure") {

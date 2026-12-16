@@ -272,16 +272,9 @@ function applyPayloadLocked(payload, conversationId, event) {
     event === "afterMCPExecution" ||
     event === "afterFileEdit"
   ) {
-    // Tool finished → mid-turn thinking until next preToolUse or stop.
-    const sub = subagentOpId(conversationId, payload);
-    if (sub) {
-      const thinking = midTurnThinking(sub, `${conversationId}:main`, model, now);
-      return write(conversationId, { ...base, operations: upsert(base.operations, thinking) });
-    }
-    const mainId = `${conversationId}:main`;
-    const thinking = midTurnThinking(mainId, null, model, now);
-    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
-    return write(conversationId, { ...base, operations: upsert(ops, thinking) });
+    // Hold the finished tool so Discord's coalesce can show short Writes.
+    // afterAgentThought covers mid-turn thinking when nothing is held.
+    return write(conversationId, base);
   }
 
   return write(conversationId, base);

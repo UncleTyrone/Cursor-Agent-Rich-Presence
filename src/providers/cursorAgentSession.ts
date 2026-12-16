@@ -2,7 +2,8 @@ import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Config } from "../config.js";
-import type { Store } from "../state.js";
+import type { CursorAgentLiveState, Store } from "../state.js";
+import { isTaskPlaceholder } from "../agent/types.js";
 import { hooksLiveEnabled } from "../agent/hooksLive.js";
 import {
   agentSessionsDir,
@@ -28,6 +29,14 @@ import { log } from "../log.js";
 
 const DEBOUNCE_MS = 250;
 const SWEEP_MS = 10_000;
+/** Keep the last real tool on the card long enough for Discord's coalesce. */
+const BUSY_STICKY_MS = 8_000;
+
+function hasDisplayableOps(live: CursorAgentLiveState): boolean {
+  return live.operations.some(
+    (op) => op.category !== "tab" && !isTaskPlaceholder(op),
+  );
+}
 
 export class CursorAgentSessionProvider implements vscode.Disposable {
   private readonly dir: string;
@@ -35,6 +44,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   private watcher: fs.FSWatcher | undefined;
   private sweepTimer: NodeJS.Timeout | undefined;
   private readonly refresh = debounce<void>(() => this.scan(), DEBOUNCE_MS);
+  private sticky: { live: CursorAgentLiveState; until: number } | null = null;
 
   constructor(
     private readonly store: Store,
@@ -59,6 +69,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     const nowActive = this.liveEnabled();
     if (wasActive && !nowActive) {
       this.stop();
+      this.sticky = null;
       this.clearSidecarFiles();
       this.store.patch({ cursorAgentLive: null });
       this.store.flush();
@@ -129,12 +140,30 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
       // Keep parent-linked workers even when their cwd is null/outside the folder.
       const lives = filterAgentSidecarsForWorkspace(live, folder);
       const merged = mergeLiveSidecars(lives, now);
-      this.store.patch({ cursorAgentLive: merged ? sidecarToLive(merged, now) : null });
+      const next = merged ? sidecarToLive(merged, now) : null;
+      this.store.patch({ cursorAgentLive: this.withSticky(next, now) });
       this.store.flush();
     } catch (error) {
       // Corrupt sidecar ops must not freeze the sweep / suppress heuristic forever.
       log.debug(`agent sidecar scan failed: ${String(error)}`);
     }
+  }
+
+  /**
+   * After `stop` clears ops, Discord still needs a few seconds of the last
+   * Write/Read or the coalesce window only ever sees Editing.
+   */
+  private withSticky(
+    next: CursorAgentLiveState | null,
+    now: number,
+  ): CursorAgentLiveState | null {
+    if (next && hasDisplayableOps(next)) {
+      this.sticky = { live: next, until: now + BUSY_STICKY_MS };
+      return next;
+    }
+    if (this.sticky && now < this.sticky.until) return this.sticky.live;
+    this.sticky = null;
+    return next;
   }
 
   /**
@@ -196,6 +225,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
 
   dispose(): void {
     this.stop();
+    this.sticky = null;
     for (const disposable of this.disposables) disposable.dispose();
   }
 }

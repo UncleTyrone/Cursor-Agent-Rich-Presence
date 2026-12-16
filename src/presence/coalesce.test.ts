@@ -34,4 +34,43 @@ describe("coalescePending", () => {
     state = coalescePending(state, act("Cursor Agent — writing b.ts"));
     assert.equal(state.pending?.details, "Cursor Agent — writing b.ts");
   });
+
+  it("retains deferred when pending is empty (mid-flush)", () => {
+    const state = coalescePending(
+      { pending: undefined, deferred: act("Editing x.ts") },
+      act("Cursor Agent — writing y.ts"),
+    );
+    assert.equal(state.pending?.details, "Cursor Agent — writing y.ts");
+    assert.equal(state.deferred?.details, "Editing x.ts");
+  });
+
+  it("updates deferred follow-up when pending is empty and next is quieter", () => {
+    const state = coalescePending(
+      { pending: undefined, deferred: act("Editing a.ts") },
+      act("Editing b.ts"),
+    );
+    assert.equal(state.pending, undefined);
+    assert.equal(state.deferred?.details, "Editing b.ts");
+  });
+
+  it("on promote keeps the quietest deferred (does not drop Editing for Thinking)", () => {
+    let state = coalescePending(
+      { pending: undefined, deferred: undefined },
+      act("Cursor Agent — thinking"),
+    );
+    state = coalescePending(state, act("Editing x.ts"));
+    state = coalescePending(state, act("Cursor Agent — writing x.ts"));
+    assert.equal(state.pending?.details, "Cursor Agent — writing x.ts");
+    assert.equal(state.deferred?.details, "Editing x.ts");
+  });
+
+  it("ranks Claude AskUserQuestion / Skill / Task as tools", () => {
+    assert.equal(activityRank(act("Claude Code — asking a question")), 50);
+    assert.equal(activityRank(act("Claude Code — using a skill")), 50);
+    assert.equal(activityRank(act("Claude Code — delegating to a subagent")), 50);
+    assert.ok(
+      activityRank(act("Claude Code — asking a question")) >
+        activityRank(act("Claude Code — thinking")),
+    );
+  });
 });

@@ -14,7 +14,7 @@ export function activityRank(activity: Activity | null): number {
   const details = (activity.details ?? "").toLowerCase();
   // Agent/Claude tool lines use an em dash before the verb ("Cursor Agent — writing x").
   if (
-    / — (writing|editing|running a command|reading|searching|looking for|using mcp|updating the plan)\b/.test(
+    / — (writing|editing|running a command|reading|searching|looking for|using mcp|updating the plan|asking a question|using a skill|delegating(?: to a subagent)?)\b/.test(
       details,
     )
   ) {
@@ -34,20 +34,43 @@ export interface CoalesceState {
   deferred: Activity | null | undefined;
 }
 
+/** Quieter of two activities (lower rank wins). Prefer `preferred` on a tie. */
+function quieter(
+  a: Activity | null | undefined,
+  b: Activity | null | undefined,
+): Activity | null | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return activityRank(a) <= activityRank(b) ? a : b;
+}
+
 /** Merge a new activity into pending/deferred without losing short-lived tools. */
 export function coalescePending(
   state: CoalesceState,
   next: Activity | null,
 ): CoalesceState {
   if (state.pending === undefined) {
-    return { pending: next, deferred: undefined };
+    // Mid-flush: pending was cleared while deferred waits for send().then.
+    // Never wipe that latch — merge next against it instead.
+    if (state.deferred === undefined) {
+      return { pending: next, deferred: undefined };
+    }
+    const deferredRank = activityRank(state.deferred);
+    const nextRank = activityRank(next);
+    if (nextRank > deferredRank) {
+      return { pending: next, deferred: state.deferred };
+    }
+    // Same or quieter — update the follow-up the in-flight flush will drain.
+    return { pending: undefined, deferred: next };
   }
 
   const pendingRank = activityRank(state.pending);
   const nextRank = activityRank(next);
 
   if (nextRank > pendingRank) {
-    return { pending: next, deferred: state.pending };
+    // Promote next; keep the quietest follow-up among old pending + deferred
+    // (e.g. Thinking+Editing+Write must not drop Editing for Thinking).
+    return { pending: next, deferred: quieter(state.pending, state.deferred) };
   }
   if (nextRank === pendingRank) {
     // Same tier — prefer the newest (e.g. Write file A → Write file B).

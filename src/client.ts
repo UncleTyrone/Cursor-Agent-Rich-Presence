@@ -13,6 +13,10 @@ export type ConnectionState = "connecting" | "connected" | "disconnected";
  */
 const MAX_BACKOFF_MS = 60_000;
 
+function activityHash(activity: Activity | null): string {
+  return activity === null ? "null" : JSON.stringify(activity);
+}
+
 export class DiscordClient implements vscode.Disposable {
   private client: Client | undefined;
   private state: ConnectionState = "disconnected";
@@ -23,6 +27,8 @@ export class DiscordClient implements vscode.Disposable {
   private pending: Activity | null | undefined;
   private deferred: Activity | null | undefined;
   private flushTimer: NodeJS.Timeout | undefined;
+  /** True while await setActivity/clearActivity — blocks a second concurrent send. */
+  private inFlight = false;
 
   private backoffAttempt = 0;
   private reconnectTimer: NodeJS.Timeout | undefined;
@@ -61,14 +67,11 @@ export class DiscordClient implements vscode.Disposable {
       this.setState("connected");
       log.info(`connected to Discord as application ${this.applicationId}`);
 
-      // A payload built while disconnected is still the truth — send it now.
-      if (this.pending !== undefined) {
-        const activity = this.pending;
-        this.pending = undefined;
-        void this.send(activity);
+      // Payloads built while disconnected are still the truth — send them now.
+      if (this.pending !== undefined || this.deferred !== undefined) {
+        this.flushPending();
       }
     } catch (error) {
-      // Discord not running is the common case, not an error worth a toast.
       this.handleDrop(error instanceof Error ? error.message : String(error));
     }
   }
@@ -77,43 +80,93 @@ export class DiscordClient implements vscode.Disposable {
   setActivity(activity: Activity | null): void {
     if (this.disposed) return;
 
-    const hash = activity === null ? "null" : JSON.stringify(activity);
+    const hash = activityHash(activity);
     if (hash === this.lastSentHash) {
-      // Identical to what Discord already shows. Dropping this outright is what
-      // stops every debounce tick while typing from queuing a flush.
+      // Identical to what Discord already shows — normally drop (stops debounce
+      // spam). Exceptions while a latch is open:
+      // - pending set: coalesce return-to-editing behind the Write
+      // - mid-flush (pending cleared, deferred set): same-hash reaffirmation of
+      //   the in-flight tool means the tool is still live — drop deferred so
+      //   we do not flip to Editing while Write is still active
+      if (this.pending === undefined) {
+        if (this.deferred !== undefined) this.deferred = undefined;
+        return;
+      }
+      const merged = coalescePending(
+        { pending: this.pending, deferred: this.deferred },
+        activity,
+      );
+      this.pending = merged.pending;
+      this.deferred = merged.deferred;
+      this.ensureFlushScheduled();
       return;
     }
 
     if (this.state !== "connected") {
-      const merged = coalescePending({ pending: this.pending, deferred: this.deferred }, activity);
+      const merged = coalescePending(
+        { pending: this.pending, deferred: this.deferred },
+        activity,
+      );
       this.pending = merged.pending;
       this.deferred = merged.deferred;
       return;
     }
 
+    // In-flight RPC or still inside the rate window → coalesce, never overlap sends.
     const elapsed = Date.now() - this.lastSentAt;
-    if (elapsed >= RATE_LIMIT_MS) {
-      void this.send(activity);
+    if (this.inFlight || elapsed < RATE_LIMIT_MS) {
+      const merged = coalescePending(
+        { pending: this.pending, deferred: this.deferred },
+        activity,
+      );
+      this.pending = merged.pending;
+      this.deferred = merged.deferred;
+      this.ensureFlushScheduled();
       return;
     }
 
-    const merged = coalescePending({ pending: this.pending, deferred: this.deferred }, activity);
-    this.pending = merged.pending;
-    this.deferred = merged.deferred;
-
-    if (!this.flushTimer) {
-      this.flushTimer = setTimeout(() => this.flushPending(), RATE_LIMIT_MS - elapsed);
+    if (this.pending !== undefined || this.deferred !== undefined) {
+      const merged = coalescePending(
+        { pending: this.pending, deferred: this.deferred },
+        activity,
+      );
+      this.pending = merged.pending;
+      this.deferred = merged.deferred;
+      this.flushPending();
+      return;
     }
+
+    void this.send(activity);
+  }
+
+  private ensureFlushScheduled(): void {
+    if (this.state !== "connected" || this.flushTimer) return;
+    if (this.pending === undefined && this.deferred === undefined) return;
+    if (this.inFlight) return;
+    const elapsed = Date.now() - this.lastSentAt;
+    this.flushTimer = setTimeout(
+      () => this.flushPending(),
+      Math.max(0, RATE_LIMIT_MS - elapsed),
+    );
   }
 
   private flushPending(): void {
     this.flushTimer = undefined;
-    if (this.pending === undefined) return;
+    if (this.inFlight) {
+      this.ensureFlushScheduled();
+      return;
+    }
+    if (this.pending === undefined) {
+      if (this.deferred === undefined) return;
+      const follow = this.deferred;
+      this.deferred = undefined;
+      void this.send(follow);
+      return;
+    }
     const next = this.pending;
     this.pending = undefined;
     void this.send(next).then(() => {
       if (this.disposed) return;
-      // After a high-rank latch flushes, push the quieter follow-up if any.
       if (this.deferred === undefined) return;
       const follow = this.deferred;
       this.deferred = undefined;
@@ -124,13 +177,28 @@ export class DiscordClient implements vscode.Disposable {
   private async send(activity: Activity | null): Promise<void> {
     const client = this.client;
     if (!client || this.state !== "connected") {
-      this.pending = activity;
+      const merged = coalescePending(
+        { pending: this.pending, deferred: this.deferred },
+        activity,
+      );
+      this.pending = merged.pending;
+      this.deferred = merged.deferred;
       return;
     }
 
-    const hash = activity === null ? "null" : JSON.stringify(activity);
+    if (this.inFlight) {
+      const merged = coalescePending(
+        { pending: this.pending, deferred: this.deferred },
+        activity,
+      );
+      this.pending = merged.pending;
+      this.deferred = merged.deferred;
+      return;
+    }
+
+    this.inFlight = true;
     this.lastSentAt = Date.now();
-    this.lastSentHash = hash;
+    this.lastSentHash = activityHash(activity);
 
     try {
       if (activity === null) {
@@ -143,17 +211,25 @@ export class DiscordClient implements vscode.Disposable {
     } catch (error) {
       this.lastSentHash = undefined;
       this.handleDrop(error instanceof Error ? error.message : String(error));
+    } finally {
+      this.inFlight = false;
+      if (
+        !this.disposed &&
+        this.state === "connected" &&
+        (this.pending !== undefined || this.deferred !== undefined)
+      ) {
+        this.ensureFlushScheduled();
+      }
     }
   }
 
-  /**
-   * Tear down fully rather than reusing a half-open socket — that reuse is the
-   * source of most "presence just stopped working" reports.
-   */
   private handleDrop(reason: string): void {
     if (this.disposed) return;
 
     const wasConnected = this.state === "connected";
+    if (this.flushTimer) clearTimeout(this.flushTimer);
+    this.flushTimer = undefined;
+    this.inFlight = false;
     this.teardownSocket();
     this.setState("disconnected");
     this.lastSentHash = undefined;
@@ -193,26 +269,29 @@ export class DiscordClient implements vscode.Disposable {
     this.emitter.fire(next);
   }
 
-  /**
-   * Clear the presence and wait for it to land, bypassing the coalescer.
-   * Only for shutdown, where there is no later flush to rely on.
-   */
   async clearNow(): Promise<void> {
     if (this.state !== "connected") return;
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
     this.pending = undefined;
     this.deferred = undefined;
+    // Wait out any in-flight SET_ACTIVITY so clear is not coalesced-and-lost
+    // when shutdown dispose() runs immediately after.
+    const deadline = Date.now() + RATE_LIMIT_MS + 1_000;
+    while (this.inFlight && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    this.inFlight = false;
     await this.send(null);
   }
 
-  /** Disconnect without disposing — used when this window loses leadership. */
   async disconnect(): Promise<void> {
     this.clearTimers();
     this.teardownSocket();
     this.pending = undefined;
     this.deferred = undefined;
     this.lastSentHash = undefined;
+    this.inFlight = false;
     this.setState("disconnected");
   }
 

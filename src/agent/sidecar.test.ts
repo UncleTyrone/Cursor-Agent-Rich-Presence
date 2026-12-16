@@ -339,6 +339,42 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.id === "child:main"));
   });
 
+  it("drops thinking from a finished sibling while another worker is busy", () => {
+    const parent = side({
+      conversationId: "parent",
+      startedAt: now - 5000,
+      updatedAt: now - 1000,
+      operations: [op({ id: "parent:main", tool: "Task", category: "task" })],
+    });
+    const done = side({
+      conversationId: "done",
+      parentConversationId: "parent",
+      startedAt: now - 2000,
+      updatedAt: now - 500,
+      operations: [
+        op({
+          id: "done:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
+    });
+    const busy = side({
+      conversationId: "busy",
+      parentConversationId: "parent",
+      startedAt: now - 1500,
+      updatedAt: now,
+      operations: [op({ id: "busy:main" })],
+    });
+    const merged = mergeLiveSidecars([parent, done, busy], now);
+    assert.ok(merged);
+    assert.equal(merged.operations.some((o) => o.phase === "thinking"), false);
+    assert.equal(merged.operations.some((o) => o.tool === "Task"), false);
+    assert.ok(merged.operations.some((o) => o.id === "busy:main"));
+  });
+
   it("includes nested descendants in a parent family", () => {
     const a = side({
       conversationId: "a",

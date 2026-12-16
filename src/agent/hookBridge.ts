@@ -150,12 +150,16 @@ export function applyHookEvent(
   }
 
   if (event === "postToolUseFailure") {
-    // Prefer an explicit subagent id. If this sidecar still has kind:"subagent"
-    // rows, retire one of those — never wipe :main on the parent. Worker
-    // sidecars that only have kind:"main" (missing subagent_id) clear :main.
+    // Explicit worker id → drop that row. Otherwise only retire a subagent when
+    // the payload is worker-shaped; a bare parent tool failure must clear :main
+    // even if Task placeholders are still present.
     const sub = subagentOpId(conversationId, payload);
     if (sub) return { ...base, operations: base.operations.filter((o) => o.id !== sub) };
-    if (base.operations.some((o) => o.kind === "subagent")) {
+    const workerShaped =
+      !!payload.is_parallel_worker ||
+      !!str(payload.subagent_type) ||
+      !!str(payload.subagent_id);
+    if (workerShaped && base.operations.some((o) => o.kind === "subagent")) {
       return { ...base, operations: removeOneSubagent(base.operations, payload) };
     }
     const id = `${conversationId}:main`;

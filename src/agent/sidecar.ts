@@ -169,29 +169,17 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       return !p || p === s.conversationId;
     }) ?? sorted[0];
   if (!primary) return null;
+  const familyBusy = sorted.some((s) => familyPresence([s], now) >= 2);
   const ops = new Map<string, AgentOperation>();
   let updatedAt = primary.updatedAt;
   let model = primary.model;
   for (const s of sorted) {
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
-    // Any ancestor drops Task/thinking/subagent placeholders once a descendant
-    // is doing real work (covers A←B←C, not only the primary root).
-    const dropPlaceholders = sorted.some((desc) => {
-      if (desc.conversationId === s.conversationId) return false;
-      if (familyPresence([desc], now) < 2) return false;
-      let cur: AgentSidecar | undefined = desc;
-      const seen = new Set<string>();
-      while (cur?.parentConversationId && cur.parentConversationId !== cur.conversationId) {
-        if (cur.parentConversationId === s.conversationId) return true;
-        if (seen.has(cur.conversationId)) break;
-        seen.add(cur.conversationId);
-        cur = byId.get(cur.parentConversationId);
-      }
-      return false;
-    });
     for (const op of s.operations) {
-      if (dropPlaceholders) {
+      // Once anyone in the family is doing real work, drop Task placeholders and
+      // thinking (including finished sibling workers) so party/focus stay busy.
+      if (familyBusy) {
         if (op.kind === "subagent") continue;
         if (op.tool === "Task") continue;
         if (op.phase === "thinking" || op.category === "thinking") continue;

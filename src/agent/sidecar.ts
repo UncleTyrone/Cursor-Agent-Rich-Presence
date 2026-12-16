@@ -237,22 +237,24 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     return cluster.length > 1 ? cluster.flat() : [];
   };
 
-  // Quiet leftover Write/Read still rank as toolBusy. A brand-new chat that
-  // starts thinking after the party went quiet must not rejoin via startedAt
-  // clustering (same latch as empty spawnExtras, mid-turn edition).
-  const toolBusyLastActive =
-    toolBusy.length > 0
-      ? Math.max(...toolBusy.flatMap((f) => f.map((s) => s.updatedAt)))
+  // Quiet leftover Write/Read still rank as toolBusy. Prefer chats that started
+  // after those leftovers went quiet — including when the newcomer itself is
+  // now toolBusy (global max updatedAt must not flip the gate off).
+  const quietToolBusy = toolBusy.filter(
+    (f) => now - Math.max(...f.map((s) => s.updatedAt)) >= PARTY_QUIET_CLEAR_MS,
+  );
+  const quietLeftoverLastActive =
+    quietToolBusy.length > 0
+      ? Math.max(...quietToolBusy.flatMap((f) => f.map((s) => s.updatedAt)))
       : 0;
-  const leftoversQuiet =
-    toolBusy.length > 0 && now - toolBusyLastActive >= PARTY_QUIET_CLEAR_MS;
-  const postQuietActive = leftoversQuiet
-    ? active.filter((f) => {
-        if (toolBusy.includes(f)) return false;
-        const maxStarted = Math.max(...f.map((s) => s.startedAt));
-        return maxStarted >= toolBusyLastActive + PARTY_QUIET_CLEAR_MS;
-      })
-    : [];
+  const postQuietActive =
+    quietToolBusy.length > 0
+      ? active.filter((f) => {
+          if (quietToolBusy.includes(f)) return false;
+          const maxStarted = Math.max(...f.map((s) => s.startedAt));
+          return maxStarted >= quietLeftoverLastActive + PARTY_QUIET_CLEAR_MS;
+        })
+      : [];
 
   const pickFromPool = (
     poolTool: readonly (readonly AgentSidecar[])[],

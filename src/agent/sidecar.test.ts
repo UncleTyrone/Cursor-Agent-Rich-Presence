@@ -972,6 +972,66 @@ describe("mergeLiveSidecars", () => {
     assert.equal(merged.operations.some((o) => o.tool === "Write" || o.tool === "Read"), false);
   });
 
+  it("THE BUG: post-quiet newcomer tools must not re-cluster finished leftovers", () => {
+    // After thinking-only prefer, the new chat's first Write used to flip
+    // leftoversQuiet false (global max updatedAt), re-run clusterBySpawn, and
+    // pull quiet leftover peers back in until abandon — inflated partyCount.
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 10_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          category: "write",
+          since: now - 8_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 9_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: "Read",
+          category: "read",
+          since: now - 7_000,
+        }),
+      ],
+    });
+    const newChat = side({
+      conversationId: "new-chat",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 500,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "new-chat:main",
+          tool: "Shell",
+          category: "shell",
+          since: now - 200,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([writer, searcher, newChat], now);
+    assert.ok(merged, "new chat tool work must stay visible");
+    assert.equal(merged.conversationId, "new-chat");
+    assert.equal(merged.partyCount, 1, "quiet leftovers must not rejoin once newcomer is toolBusy");
+    assert.ok(merged.operations.some((o) => o.tool === "Shell"));
+    assert.equal(
+      merged.operations.some((o) => o.id === "writer:main" || o.id === "searcher:main"),
+      false,
+    );
+  });
+
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {
     const busy = side({
       conversationId: "busy",

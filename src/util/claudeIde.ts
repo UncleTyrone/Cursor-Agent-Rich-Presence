@@ -86,7 +86,10 @@ export function sidecarBelongsToWorkspace(
 /**
  * Is the session behind this sidecar still running?
  *
- * - `runtime: "cli"` → alive until the `claude` pid dies.
+ * - `runtime: "cli"` → alive while the stamped pid lives, OR while hooks /
+ *   statusline are still writing (freshness). Hook `process.ppid` on Windows is
+ *   often a short-lived wrapper; statusline deliberately omits pid, so a dead
+ *   ppid used to drop a live CLI session and Discord fell back to Editing.
  * - `runtime: "ide"` or null pid → freshness (`ideStaleMs`).
  * - Missing `runtime` (older plugin): treat as CLI if the pid is alive and is
  *   **not** an IDE lock pid; if it matches an IDE lock, use freshness so the
@@ -111,8 +114,9 @@ export function isClaudeSidecarLive(
 
   const lockPid = locks.some((lock) => lock.pid === sidecar.pid);
   if (sidecar.runtime === "cli" || !lockPid) {
-    // Explicit CLI, or legacy numeric pid that is not the IDE lock process.
-    return isProcessAlive(sidecar.pid);
+    if (isProcessAlive(sidecar.pid)) return true;
+    // Dead hook parent, but the session is still writing — keep it.
+    return now - sidecar.updatedAt <= ideStaleMs;
   }
 
   // Legacy sidecar stamped the IDE lock pid while the lock is still present.

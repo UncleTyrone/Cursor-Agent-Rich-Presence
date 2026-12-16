@@ -43,10 +43,30 @@ describe("isClaudeSidecarLive", () => {
     );
   });
 
-  it("reaps a dead CLI pid immediately", () => {
+  it("THE BUG: keeps a CLI session whose hook ppid died but statusline is fresh", () => {
+    // Live failure: terminal Claude still running; Discord showed Editing because
+    // isClaudeSidecarLive required process.ppid alive and statusline never rewrites pid.
     assert.equal(
       isClaudeSidecarLive(
         { pid: 2_147_483_646, updatedAt: now - 1_000, cwd: folder, runtime: "cli" },
+        now,
+        CLI_STALE_MS,
+        [],
+        folder,
+      ),
+      true,
+    );
+  });
+
+  it("reaps a dead CLI pid once writes go stale", () => {
+    assert.equal(
+      isClaudeSidecarLive(
+        {
+          pid: 2_147_483_646,
+          updatedAt: now - IDE_STALE_MS - 1,
+          cwd: folder,
+          runtime: "cli",
+        },
         now,
         CLI_STALE_MS,
         [],

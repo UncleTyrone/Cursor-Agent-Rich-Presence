@@ -143,29 +143,35 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
    */
   private clearSidecarFiles(): void {
     const folder = this.workspacePath();
+    // Without a folder we cannot scope safely — leave the shared dir alone.
+    if (!folder) return;
+
     let names: string[];
     try {
       names = fs.readdirSync(this.dir);
     } catch {
       return;
     }
+    const entries: { full: string; sidecar: AgentSidecar }[] = [];
     for (const name of names) {
       if (!name.endsWith(".json")) continue;
       const full = path.join(this.dir, name);
-      let sidecar: AgentSidecar | null = null;
       try {
-        sidecar = parseAgentSidecar(JSON.parse(fs.readFileSync(full, "utf8")));
+        const sidecar = parseAgentSidecar(JSON.parse(fs.readFileSync(full, "utf8")));
+        if (sidecar) entries.push({ full, sidecar });
       } catch {
-        // Unreadable/corrupt — safe to remove for this window's hygiene.
+        // Leave unreadable/version-skewed files alone — another window may own them.
       }
-      if (sidecar) {
-        if (folder) {
-          if (filterAgentSidecarsForWorkspace([sidecar], folder).length === 0) continue;
-        } else if (sidecar.cwd) {
-          // No folder open: only clear null-cwd leftovers, not other projects.
-          continue;
-        }
-      }
+    }
+    // Filter the full set so linked null-cwd workers see their parent and are cleared too.
+    const clearIds = new Set(
+      filterAgentSidecarsForWorkspace(
+        entries.map((e) => e.sidecar),
+        folder,
+      ).map((s) => s.conversationId),
+    );
+    for (const { full, sidecar } of entries) {
+      if (!clearIds.has(sidecar.conversationId)) continue;
       try {
         fs.unlinkSync(full);
       } catch {

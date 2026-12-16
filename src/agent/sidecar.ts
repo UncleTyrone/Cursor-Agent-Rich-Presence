@@ -309,17 +309,11 @@ export function filterAgentSidecarsForWorkspace(
       if (rooted.has(pid)) return true;
       const parent = byId.get(pid);
       if (!parent) {
-        // Parent file gone / not live. Keep in-folder cwd, or null-cwd only when
-        // a sibling with the same parent id is already rooted here — never adopt
-        // global null-cwd orphans into every Cursor window.
+        // Parent file gone / not live. Keep in-folder cwd. Keep null-cwd workers so
+        // missing-parent sibling families can still merge (scan filters before merge).
+        // Foreign cwd → drop.
         if (belongsTo(s.cwd, folder)) return true;
-        if (s.cwd) return false;
-        return sidecars.some(
-          (sib) =>
-            sib.conversationId !== s.conversationId &&
-            sib.parentConversationId === pid &&
-            belongsTo(sib.cwd, folder),
-        );
+        return !s.cwd;
       }
       if (belongsTo(parent.cwd, folder)) return true;
       pid = parent.parentConversationId;

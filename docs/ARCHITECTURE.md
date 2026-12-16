@@ -1,7 +1,7 @@
 # Architecture — Cursor Ultimate Rich Presence
 
 Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
-Settings namespace and package name remain `cursor2discord` for upgrade/PR friendliness.
+Package id `cursor-ultimate-rich-presence`; settings namespace `cursorUltimateRichPresence.*`.
 
 ## Data flow
 
@@ -21,8 +21,8 @@ Detection is decoupled from Discord presentation. Providers only `store.patch`.
 |---|---|---|
 | Editor / git / idle | VS Code APIs | `editor`, `git`, `lastInputAt`, … |
 | Claude Code (basic) | Terminal shell execution | `claudeCode.sessions` |
-| Claude Code (live) | Plugin hooks → `~/.claude/cursor2discord/sessions/` | `claudeLive` |
-| Cursor Agent (live) | `~/.cursor/hooks.json` → bridge → `~/.cursor/cursor2discord/agent-sessions/` | `cursorAgentLive` |
+| Claude Code (live) | Plugin hooks → `~/.claude/cursor-ultimate-rich-presence/sessions/` | `claudeLive` |
+| Cursor Agent (live) | `~/.cursor/hooks.json` → bridge → `~/.cursor/cursor-ultimate-rich-presence/agent-sessions/` | `cursorAgentLive` |
 | Cursor Agent (fallback) | Edit-shape heuristic | `cursorAi` only when hooks **not** installed |
 
 Priority (default): `claudeCode` → `cursorAi` → `editing` → `idle`.

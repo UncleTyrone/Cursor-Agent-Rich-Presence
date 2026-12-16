@@ -1,0 +1,11 @@
+{
+  "name": "cursor-ultimate-rich-presence",
+  "description": "Publishes what Claude Code is doing to a local sidecar file, so Cursor Ultimate Rich Presence can show it on your Discord profile.",
+  "version": "0.2.0",
+  "author": {
+    "name": "UncleTyrone"
+  },
+  "homepage": "https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence",
+  "repository": "https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence",
+  "license": "MIT"
+}

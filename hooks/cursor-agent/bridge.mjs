@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Observe-only Cursor Agent bridge for cursor2discord.
+ * Observe-only Cursor Agent bridge for cursorUltimateRichPresence.
  *
  * Reads hook JSON from stdin, merges a sanitized sidecar under
- * ~/.cursor/cursor2discord/agent-sessions/ (or CURSOR2DISCORD_STATE_DIR).
+ * ~/.cursor/cursor-ultimate-rich-presence/agent-sessions/ (or CURSOR_ULTIMATE_RP_STATE_DIR).
  * Never blocks or modifies tool input.
  *
  * Permission hooks (preToolUse, beforeShell*, beforeMCP*, beforeReadFile,
@@ -36,8 +36,8 @@ const SECRETISH =
   /(api[_-]?key|token|secret|password|passwd|authorization|bearer|sk-[a-z0-9]|AKIA[0-9A-Z])/i;
 
 function stateRoot() {
-  if (process.env.CURSOR2DISCORD_STATE_DIR) return process.env.CURSOR2DISCORD_STATE_DIR;
-  return join(homedir(), ".cursor", "cursor2discord");
+  if (process.env.CURSOR_ULTIMATE_RP_STATE_DIR) return process.env.CURSOR_ULTIMATE_RP_STATE_DIR;
+  return join(homedir(), ".cursor", "cursor-ultimate-rich-presence");
 }
 
 function sessionsDir() {

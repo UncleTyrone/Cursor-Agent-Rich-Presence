@@ -72,7 +72,7 @@ inspectable, and survives both processes.
 
 ### Sidecar
 
-`~/.claude/cursor2discord/sessions/<session_id>.json`, rewritten atomically (temp + rename).
+`~/.claude/cursor-ultimate-rich-presence/sessions/<session_id>.json`, rewritten atomically (temp + rename).
 
 ```ts
 interface SessionSidecar {
@@ -105,11 +105,11 @@ merges into the existing file rather than replacing it.
 
 ### Plugin
 
-A `plugins/cursor2discord/` directory in this repo, installable as
-`/plugin marketplace add emd5953/cursor2discord` then `/plugin install cursor2discord`.
+A `plugins/cursor-ultimate-rich-presence/` directory in this repo, installable as
+`/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence` then `/plugin install cursor-ultimate-rich-presence`.
 
 ```
-plugins/cursor2discord/
+plugins/cursor-ultimate-rich-presence/
 ├── .claude-plugin/plugin.json
 ├── hooks/hooks.json
 ├── bin/bridge.mjs
@@ -149,14 +149,14 @@ finished turn.
 
 ### Token opt-in
 
-`skills/enable-tokens/SKILL.md` is a namespaced skill, `/cursor2discord:enable-tokens`. It
+`skills/enable-tokens/SKILL.md` is a namespaced skill, `/cursor-ultimate-rich-presence:enable-tokens`. It
 instructs Claude to run the built-in `/statusline` flow so that the generated script also
 pipes its stdin through `bridge.mjs statusline`, preserving any status line the user already
 has. The user sees and approves the settings edit; `/statusline delete` reverses it.
 
 Nothing in this project writes `~/.claude/settings.json`.
 
-The status line runs a *copy* of `bridge.mjs` at `~/.claude/cursor2discord/bridge.mjs`,
+The status line runs a *copy* of `bridge.mjs` at `~/.claude/cursor-ultimate-rich-presence/bridge.mjs`,
 because `${CLAUDE_PLUGIN_ROOT}` is undefined in that context and the plugin's own cache
 directory is versioned, so neither is a stable path to write into a settings file. A copy
 taken once and never refreshed is a fork, and a silent one: it goes on exiting 0 and
@@ -197,9 +197,9 @@ remains the fallback and the two are reconciled in the store, not in the presenc
 ### Config additions
 
 ```jsonc
-"cursor2discord.claudeCode.liveActivity": true,      // use the sidecar when present
-"cursor2discord.claudeCode.showTokens": true,
-"cursor2discord.claudeCode.bridgeInstalled": false   // set by the installer, not by hand
+"cursorUltimateRichPresence.claudeCode.liveActivity": true,      // use the sidecar when present
+"cursorUltimateRichPresence.claudeCode.showTokens": true,
+"cursorUltimateRichPresence.claudeCode.bridgeInstalled": false   // set by the installer, not by hand
 ```
 
 New template variables, usable in any template: `{tool}` `{target}` `{sessionTitle}`
@@ -227,14 +227,14 @@ On first detection of a Claude Code session with no sidecar, one non-modal notif
 `Show me how` opens a walkthrough with two copyable commands, not an automated write:
 
 ```
-/plugin marketplace add emd5953/cursor2discord
-/plugin install cursor2discord          → tool, file, duration, model
-/cursor2discord:enable-tokens           → adds tokens and session title
+/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
+/plugin install cursor-ultimate-rich-presence          → tool, file, duration, model
+/cursor-ultimate-rich-presence:enable-tokens           → adds tokens and session title
 ```
 
 `Never` sets `liveActivity: false`. Declining leaves M3's boolean intact.
 
-Uninstall is Claude Code's own: `/plugin uninstall cursor2discord` and `/statusline delete`.
+Uninstall is Claude Code's own: `/plugin uninstall cursor-ultimate-rich-presence` and `/statusline delete`.
 There is nothing for this extension to reverse, because there is nothing it wrote.
 
 ## Behavior

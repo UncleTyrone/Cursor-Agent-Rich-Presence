@@ -1,4 +1,4 @@
-# cursor2discord
+# Cursor Ultimate Rich Presence
 
 Discord Rich Presence for Cursor. Reference implementation:
 [LeonardSSH/vscord](https://github.com/LeonardSSH/vscord) — this spec records where we
@@ -257,7 +257,7 @@ Timers are `setTimeout` to the next transition, not a poll, so steady-state CPU 
 Every Cursor window activates the extension and opens its own IPC connection; Discord
 applies whichever sent last, so N windows thrash. No clean in-process fix exists.
 
-Lock file `${os.tmpdir()}/cursor2discord-${uid}.lock` holding `{pid, windowId, focused, ts}`,
+Lock file `${os.tmpdir()}/cursor-ultimate-rich-presence-${uid}.lock` holding `{pid, windowId, focused, ts}`,
 written atomically (temp + `rename`), refreshed every 10s by the holder. A window claims
 leadership when the lock is absent, stale (>30s), owned by a dead pid
 (`process.kill(pid, 0)` throws `ESRCH`), or — the key case — **this window just gained

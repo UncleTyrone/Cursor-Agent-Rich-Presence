@@ -12,7 +12,7 @@ import {
 } from "./bridge.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "c2d-agent-"));
-process.env.CURSOR2DISCORD_STATE_DIR = dir;
+process.env.CURSOR_ULTIMATE_RP_STATE_DIR = dir;
 
 after(() => {
   rmSync(dir, { recursive: true, force: true });

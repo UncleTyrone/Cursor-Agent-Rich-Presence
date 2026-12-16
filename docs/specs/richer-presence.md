@@ -8,7 +8,7 @@ failures, all visible in a single screenshot taken during normal use:
 ```
 Cursor
 Claude Code                 ← no activity: between tool calls, which is most of the time
-cursor2discord — main       ← the editing fallback, because {sessionTitle} was empty
+Cursor Ultimate Rich Presence — main  ← the editing fallback, because {sessionTitle} was empty
 1:03:22
 ```
 

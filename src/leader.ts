@@ -29,7 +29,7 @@ const POLL_MS = 5_000;
 function lockPath(): string {
   // uid-scoped: two users on one machine must not fight over one lock.
   const uid = typeof process.getuid === "function" ? process.getuid() : 0;
-  return path.join(os.tmpdir(), `cursor2discord-${uid}.lock`);
+  return path.join(os.tmpdir(), `cursor-ultimate-rich-presence-${uid}.lock`);
 }
 
 export class Leadership implements vscode.Disposable {

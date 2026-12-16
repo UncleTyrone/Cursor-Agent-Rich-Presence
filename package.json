@@ -1,5 +1,5 @@
 {
-  "name": "cursor2discord",
+  "name": "cursor-ultimate-rich-presence",
   "displayName": "Cursor Ultimate Rich Presence",
   "description": "Discord Rich Presence for Cursor — editing, Cursor Agent (hooks), and Claude Code live activity with parallel-op rotation.",
   "version": "0.2.0",
@@ -25,7 +25,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/UncleTyrone/cursor2discord.git"
+    "url": "https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence.git"
   },
   "//extensionKind": "The Discord IPC socket lives on the local machine, so this must run on the UI host — omitting this breaks Remote-SSH and devcontainers entirely.",
   "extensionKind": [
@@ -34,61 +34,61 @@
   "contributes": {
     "commands": [
       {
-        "command": "cursor2discord.reconnect",
+        "command": "cursorUltimateRichPresence.reconnect",
         "title": "Rich Presence: Reconnect to Discord",
-        "category": "cursor2discord"
+        "category": "Cursor Ultimate Rich Presence"
       },
       {
-        "command": "cursor2discord.disconnect",
+        "command": "cursorUltimateRichPresence.disconnect",
         "title": "Rich Presence: Disconnect",
-        "category": "cursor2discord"
+        "category": "Cursor Ultimate Rich Presence"
       },
       {
-        "command": "cursor2discord.toggle",
+        "command": "cursorUltimateRichPresence.toggle",
         "title": "Rich Presence: Toggle Enabled",
-        "category": "cursor2discord"
+        "category": "Cursor Ultimate Rich Presence"
       },
       {
-        "command": "cursor2discord.showLog",
+        "command": "cursorUltimateRichPresence.showLog",
         "title": "Rich Presence: Show Log",
-        "category": "cursor2discord"
+        "category": "Cursor Ultimate Rich Presence"
       },
       {
-        "command": "cursor2discord.setUpClaudeCode",
+        "command": "cursorUltimateRichPresence.setUpClaudeCode",
         "title": "Rich Presence: Set Up Claude Code Details",
-        "category": "cursor2discord"
+        "category": "Cursor Ultimate Rich Presence"
       }
     ],
     "configuration": {
-      "title": "cursor2discord",
+      "title": "Cursor Ultimate Rich Presence",
       "properties": {
-        "cursor2discord.enabled": {
+        "cursorUltimateRichPresence.enabled": {
           "type": "boolean",
           "default": true,
           "description": "Enable Discord Rich Presence."
         },
-        "cursor2discord.applicationId": {
+        "cursorUltimateRichPresence.applicationId": {
           "type": "string",
           "default": "",
           "description": "Override the Discord application ID, which controls the name and icon shown after \"Playing\". Leave blank to use the bundled default. Icons are served from a URL and never need uploading, so a custom ID needs no further setup."
         },
-        "cursor2discord.showElapsedTime": {
+        "cursorUltimateRichPresence.showElapsedTime": {
           "type": "boolean",
           "default": true,
           "description": "Show elapsed time on the presence."
         },
-        "cursor2discord.elapsedTimeResetsOnFileChange": {
+        "cursorUltimateRichPresence.elapsedTimeResetsOnFileChange": {
           "type": "boolean",
           "default": false,
           "description": "Reset the elapsed timer whenever you switch files, instead of counting the whole session."
         },
-        "cursor2discord.idleTimeoutSeconds": {
+        "cursorUltimateRichPresence.idleTimeoutSeconds": {
           "type": "number",
           "default": 300,
           "minimum": 0,
           "description": "Seconds of inactivity before switching to the idle presence. 0 disables idle detection."
         },
-        "cursor2discord.idleBehavior": {
+        "cursorUltimateRichPresence.idleBehavior": {
           "type": "string",
           "enum": [
             "showIdle",
@@ -98,12 +98,12 @@
           "default": "showIdle",
           "description": "What to do once idle."
         },
-        "cursor2discord.detectClaudeCode": {
+        "cursorUltimateRichPresence.detectClaudeCode": {
           "type": "boolean",
           "default": true,
           "description": "Watch the integrated terminal for Claude Code sessions and surface them in the presence. Requires shell integration."
         },
-        "cursor2discord.claudeCodeCommands": {
+        "cursorUltimateRichPresence.claudeCodeCommands": {
           "type": "array",
           "items": {
             "type": "string"
@@ -114,97 +114,97 @@
           ],
           "description": "Command names that count as a Claude Code session."
         },
-        "cursor2discord.claudeCode.liveActivity": {
+        "cursorUltimateRichPresence.claudeCode.liveActivity": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Show what Claude Code is actually doing — current tool, file, session title, tokens — when the `cursor2discord` Claude Code plugin is installed. Without the plugin this has no effect and the presence falls back to a plain \"Claude Code\" state."
+          "markdownDescription": "Show what Claude Code is actually doing — current tool, file, session title, tokens — when the `cursor-ultimate-rich-presence` Claude Code plugin is installed. Without the plugin this has no effect and the presence falls back to a plain \"Claude Code\" state."
         },
-        "cursor2discord.claudeCode.showTokens": {
+        "cursorUltimateRichPresence.claudeCode.showTokens": {
           "type": "boolean",
           "default": true,
-          "description": "Include token counts and context usage on the card and in the icon hover text. Requires the token tier (/cursor2discord:enable-tokens)."
+          "description": "Include token counts and context usage on the card and in the icon hover text. Requires the token tier (/cursor-ultimate-rich-presence:enable-tokens)."
         },
-        "cursor2discord.detectCursorAi": {
+        "cursorUltimateRichPresence.detectCursorAi": {
           "type": "boolean",
           "default": true,
           "description": "Surface Cursor Agent activity via hooks (preferred) with a conservative edit-shape heuristic fallback when hooks are not installed."
         },
-        "cursor2discord.cursorAgentHooks": {
+        "cursorUltimateRichPresence.cursorAgentHooks": {
           "type": "boolean",
           "default": true,
           "markdownDescription": "Automatically install observe-only Cursor Agent hooks into `~/.cursor/hooks.json`. Foreign hooks are preserved. Turn off to remove only our entries."
         },
-        "cursor2discord.activity.shell": {
+        "cursorUltimateRichPresence.activity.shell": {
           "type": "boolean",
           "default": true,
           "description": "Show shell / terminal command activity from agents."
         },
-        "cursor2discord.activity.read": {
+        "cursorUltimateRichPresence.activity.read": {
           "type": "boolean",
           "default": true,
           "description": "Show file-read activity from agents."
         },
-        "cursor2discord.activity.write": {
+        "cursorUltimateRichPresence.activity.write": {
           "type": "boolean",
           "default": true,
           "description": "Show file write/edit activity from agents."
         },
-        "cursor2discord.activity.search": {
+        "cursorUltimateRichPresence.activity.search": {
           "type": "boolean",
           "default": true,
           "description": "Show search / grep / glob / web activity from agents."
         },
-        "cursor2discord.activity.mcp": {
+        "cursorUltimateRichPresence.activity.mcp": {
           "type": "boolean",
           "default": true,
           "description": "Show MCP tool activity from agents."
         },
-        "cursor2discord.activity.task": {
+        "cursorUltimateRichPresence.activity.task": {
           "type": "boolean",
           "default": true,
           "description": "Show Task / subagent activity."
         },
-        "cursor2discord.activity.tab": {
+        "cursorUltimateRichPresence.activity.tab": {
           "type": "boolean",
           "default": true,
           "description": "Show Tab completion related agent activity when reported."
         },
-        "cursor2discord.activity.thinking": {
+        "cursorUltimateRichPresence.activity.thinking": {
           "type": "boolean",
           "default": true,
           "description": "Show between-turn thinking / stopped phase."
         },
-        "cursor2discord.activity.other": {
+        "cursorUltimateRichPresence.activity.other": {
           "type": "boolean",
           "default": true,
           "description": "Show other uncategorized agent tools."
         },
-        "cursor2discord.activity.model": {
+        "cursorUltimateRichPresence.activity.model": {
           "type": "boolean",
           "default": true,
           "description": "Include model name on the card / hover when known."
         },
-        "cursor2discord.activity.tokens": {
+        "cursorUltimateRichPresence.activity.tokens": {
           "type": "boolean",
           "default": true,
           "description": "Include token counts when available (Claude token tier)."
         },
-        "cursor2discord.activity.workspace": {
+        "cursorUltimateRichPresence.activity.workspace": {
           "type": "boolean",
           "default": true,
           "description": "Include workspace name on the card."
         },
-        "cursor2discord.activity.file": {
+        "cursorUltimateRichPresence.activity.file": {
           "type": "boolean",
           "default": true,
           "description": "Include file names / agent targets on the card."
         },
-        "cursor2discord.activity.git": {
+        "cursorUltimateRichPresence.activity.git": {
           "type": "boolean",
           "default": true,
           "description": "Include git branch / repo on the card."
         },
-        "cursor2discord.priority": {
+        "cursorUltimateRichPresence.priority": {
           "type": "array",
           "items": {
             "type": "string",
@@ -223,7 +223,7 @@
           ],
           "description": "Which activity wins when several are active at once, highest first."
         },
-        "cursor2discord.privacy.mode": {
+        "cursorUltimateRichPresence.privacy.mode": {
           "type": "string",
           "enum": [
             "full",
@@ -234,7 +234,7 @@
           "default": "full",
           "markdownDescription": "How much to reveal.\n- `full`: file names, workspace, git branch\n- `hideFileNames`: language only\n- `hideWorkspace`: file names but no workspace/repo\n- `minimal`: just \"Working in Cursor\""
         },
-        "cursor2discord.privacy.ignoredWorkspaces": {
+        "cursorUltimateRichPresence.privacy.ignoredWorkspaces": {
           "type": "array",
           "items": {
             "type": "string"
@@ -242,7 +242,7 @@
           "default": [],
           "description": "Glob patterns for workspace paths where presence is suppressed entirely."
         },
-        "cursor2discord.privacy.ignoredFiles": {
+        "cursorUltimateRichPresence.privacy.ignoredFiles": {
           "type": "array",
           "items": {
             "type": "string"
@@ -255,47 +255,47 @@
           ],
           "description": "Glob patterns for files whose names are never shown."
         },
-        "cursor2discord.templates.editing.details": {
+        "cursorUltimateRichPresence.templates.editing.details": {
           "type": "string",
           "default": "Editing {file}",
           "markdownDescription": "Line 1 while editing. Variables: `{file}` `{ext}` `{language}` `{workspace}` `{repo}` `{branch}` `{line}` `{lineCount}` `{column}` `{problems}`"
         },
-        "cursor2discord.templates.editing.state": {
+        "cursorUltimateRichPresence.templates.editing.state": {
           "type": "string",
           "default": "{workspace} — {branch}",
           "description": "Line 2 while editing."
         },
-        "cursor2discord.templates.idle.details": {
+        "cursorUltimateRichPresence.templates.idle.details": {
           "type": "string",
           "default": "Idle",
           "description": "Line 1 while idle."
         },
-        "cursor2discord.templates.idle.state": {
+        "cursorUltimateRichPresence.templates.idle.state": {
           "type": "string",
           "default": "in {workspace}",
           "description": "Line 2 while idle."
         },
-        "cursor2discord.templates.claudeCode.details": {
+        "cursorUltimateRichPresence.templates.claudeCode.details": {
           "type": "string",
           "default": "Claude Code — {claudeActivity}",
           "markdownDescription": "Line 1 during a Claude Code session. Extra variables: `{claudeActivity}` (e.g. `editing client.ts`), `{tool}` `{verb}` `{target}` `{model}` `{sessionTitle}` `{tokensIn}` `{tokensOut}` `{contextPercent}` `{tokenSummary}` `{claudeUptime}`. All require the Claude Code plugin and collapse away without it. `{cursorUptime}` always resolves."
         },
-        "cursor2discord.templates.claudeCode.state": {
+        "cursorUltimateRichPresence.templates.claudeCode.state": {
           "type": "string",
           "default": "{sessionTitle} · {tokenSummary} · up {cursorUptime}",
           "markdownDescription": "Line 2 during a Claude Code session. `{tokenSummary}` renders `72.0K in / 199 out · 7% ctx` and needs the token tier; `{cursorUptime}` and `{claudeUptime}` render `3h 12m`. Unresolved parts collapse their separators. Falls back to the editing line when the whole line resolves to nothing."
         },
-        "cursor2discord.templates.cursorAi.details": {
+        "cursorUltimateRichPresence.templates.cursorAi.details": {
           "type": "string",
           "default": "Cursor Agent — {agentActivity}",
           "markdownDescription": "Line 1 during Cursor Agent activity. Variables: `{agentActivity}` `{agentTool}` `{agentVerb}` `{agentTarget}` `{agentModel}` plus the usual editing variables."
         },
-        "cursor2discord.templates.cursorAi.state": {
+        "cursorUltimateRichPresence.templates.cursorAi.state": {
           "type": "string",
           "default": "{agentOpsSummary} · {workspace} — {branch}",
           "markdownDescription": "Line 2 during Cursor Agent activity. `{agentOpsSummary}` shows parallel op counts."
         },
-        "cursor2discord.buttons": {
+        "cursorUltimateRichPresence.buttons": {
           "type": "array",
           "default": [],
           "maxItems": 2,
@@ -316,7 +316,7 @@
           },
           "markdownDescription": "Up to two buttons. `url` supports `{repoUrl}`, which is dropped if the workspace has no remote."
         },
-        "cursor2discord.statusBar.enabled": {
+        "cursorUltimateRichPresence.statusBar.enabled": {
           "type": "boolean",
           "default": true,
           "description": "Show a status bar item with the connection state."
@@ -333,7 +333,7 @@
     "test:all": "npm run typecheck && npm test && npm run test:scenarios",
     "sim": "node --import tsx src/testing/sim-presence.ts",
     "package": "npm run build && vsce package --no-dependencies",
-    "publish:ovsx": "npm run package && ovsx publish cursor2discord-$npm_package_version.vsix"
+    "publish:ovsx": "npm run package && ovsx publish cursor-ultimate-rich-presence-$npm_package_version.vsix"
   },
   "dependencies": {
     "@xhayper/discord-rpc": "^1.3.4"

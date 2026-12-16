@@ -1,11 +1,11 @@
 ---
-description: Enable token counts, context usage, model name and session title in the cursor2discord Discord presence. Use when the user asks to show tokens on their Discord status, or runs /cursor2discord:enable-tokens.
+description: Enable token counts, context usage, model name and session title in Cursor Ultimate Rich Presence. Use when the user asks to show tokens on their Discord status, or runs /cursor-ultimate-rich-presence:enable-tokens.
 disable-model-invocation: true
 ---
 
-# Enable the cursor2discord token tier
+# Enable the Cursor Ultimate Rich Presence token tier
 
-The cursor2discord plugin's hooks already publish which tool Claude is running and which
+The plugin's hooks already publish which tool Claude is running and which
 file it is touching. Token counts, context usage, the model name and the session title are
 **not** available to hooks — they only reach the `statusLine` command. This skill wires the
 plugin's bridge into the status line so those fields reach the Discord card too.
@@ -18,15 +18,15 @@ plugin's bridge into the status line so those fields reach the Discord card too.
    you will preserve it, then continue. Their existing status line output must survive — the
    bridge prints its own line only when there is nothing to chain.
 
-3. Create `~/.claude/cursor2discord-statusline.sh`, `chmod +x` it, containing:
+3. Create `~/.claude/cursor-ultimate-rich-presence-statusline.sh`, `chmod +x` it, containing:
 
 ```bash
 #!/bin/bash
-# Fan the statusLine payload out to the cursor2discord bridge (which records
+# Fan the statusLine payload out to the Cursor Ultimate Rich Presence bridge (which records
 # tokens for the Discord presence) and to whatever status line was here before.
 input=$(cat)
 
-BRIDGE_OUTPUT=$(printf '%s' "$input" | node "$HOME/.claude/cursor2discord/bridge.mjs" statusline 2>/dev/null)
+BRIDGE_OUTPUT=$(printf '%s' "$input" | node "$HOME/.claude/cursor-ultimate-rich-presence/bridge.mjs" statusline 2>/dev/null)
 
 # --- chained command goes here, or nothing ---
 
@@ -43,8 +43,8 @@ lines if they want both.
    ever made once:
 
 ```bash
-mkdir -p ~/.claude/cursor2discord
-cp "${CLAUDE_PLUGIN_ROOT}/bin/bridge.mjs" ~/.claude/cursor2discord/bridge.mjs
+mkdir -p ~/.claude/cursor-ultimate-rich-presence
+cp "${CLAUDE_PLUGIN_ROOT}/bin/bridge.mjs" ~/.claude/cursor-ultimate-rich-presence/bridge.mjs
 ```
 
 5. Add the `statusLine` entry to `~/.claude/settings.json`, preserving every other key:
@@ -53,7 +53,7 @@ cp "${CLAUDE_PLUGIN_ROOT}/bin/bridge.mjs" ~/.claude/cursor2discord/bridge.mjs
 {
   "statusLine": {
     "type": "command",
-    "command": "~/.claude/cursor2discord-statusline.sh"
+    "command": "~/.claude/cursor-ultimate-rich-presence-statusline.sh"
   }
 }
 ```

@@ -19,7 +19,7 @@ function cursorHome(): string {
 }
 
 function stateHome(): string {
-  return path.join(cursorHome(), "cursor2discord");
+  return path.join(cursorHome(), "cursor-ultimate-rich-presence");
 }
 
 export function hooksJsonPath(): string {

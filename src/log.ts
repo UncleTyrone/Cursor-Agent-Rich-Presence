@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 let channel: vscode.LogOutputChannel | undefined;
 
 export function initLog(): vscode.LogOutputChannel {
-  channel ??= vscode.window.createOutputChannel("cursor2discord", { log: true });
+  channel ??= vscode.window.createOutputChannel("Cursor Ultimate Rich Presence", { log: true });
   return channel;
 }
 

@@ -1,13 +1,13 @@
-# Cursor Ultimate Rich Presence (`cursor2discord`)
+# Cursor Ultimate Rich Presence
 
 Discord Rich Presence for [Cursor](https://cursor.com) — editing, **Cursor Agent** (official hooks), and **Claude Code** live activity.
 
-Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord). Package id and settings remain `cursor2discord.*` so feature commits can stay upstream-mergeable; branding is separate.
+Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord). Extension id / settings namespace: `cursor-ultimate-rich-presence` / `cursorUltimateRichPresence.*`.
 
 ## Install (after publish)
 
 ```bash
-cursor --install-extension UncleTyrone.cursor2discord
+cursor --install-extension UncleTyrone.cursor-ultimate-rich-presence
 ```
 
 Or install a local VSIX: `npm run package` then **Install from VSIX**.
@@ -29,23 +29,23 @@ Parallel Cursor Agent / subagent work rotates on the Discord rate-limit cadence 
 
 ### Cursor Agent hooks
 
-On activate (when `cursor2discord.cursorAgentHooks` is true), the extension reconciles observe-only entries into `~/.cursor/hooks.json` and copies the bridge to `~/.cursor/cursor2discord/agent-bridge.mjs`. Foreign hooks are preserved; turning the setting off removes only ours.
+On activate (when `cursorUltimateRichPresence.cursorAgentHooks` is true), the extension reconciles observe-only entries into `~/.cursor/hooks.json` and copies the bridge to `~/.cursor/cursor-ultimate-rich-presence/agent-bridge.mjs`. Foreign hooks are preserved; turning the setting off removes only ours.
 
 ### Claude Code live detail
 
 Same companion plugin path as upstream:
 
 ```
-/plugin marketplace add UncleTyrone/cursor2discord
-/plugin install cursor2discord
+/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
+/plugin install cursor-ultimate-rich-presence
 ```
 
-Optional tokens: `/cursor2discord:enable-tokens`.
+Optional tokens: `/cursor-ultimate-rich-presence:enable-tokens`.
 
 ## Privacy & toggles
 
-- `cursor2discord.privacy.mode` — default **`full`**
-- Per-activity toggles under `cursor2discord.activity.*` (shell, read, write, search, mcp, task, tab, thinking, model, tokens, workspace, file, git)
+- `cursorUltimateRichPresence.privacy.mode` — default **`full`**
+- Per-activity toggles under `cursorUltimateRichPresence.activity.*` (shell, read, write, search, mcp, task, tab, thinking, model, tokens, workspace, file, git)
 
 Even in `full`, command argv is sanitized (no env assignments / credential-shaped fragments).
 
@@ -56,7 +56,7 @@ npm install
 npm run test:all          # typecheck + unit + scenarios (no Cursor install)
 npm run sim -- --scenario cursor-agent-parallel
 npm run typecheck
-npm run package           # → cursor2discord-<version>.vsix
+npm run package           # → cursor-ultimate-rich-presence-<version>.vsix
 ```
 
 Docs: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [COVERAGE.md](docs/COVERAGE.md) · [LIMITATIONS.md](docs/LIMITATIONS.md) · [QA.md](docs/QA.md) · [PUBLISHING.md](docs/PUBLISHING.md) · [COMMIT_SLICING.md](docs/COMMIT_SLICING.md)

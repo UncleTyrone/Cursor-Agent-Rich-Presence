@@ -47,7 +47,7 @@ export interface Config {
   readonly statusBar: { readonly enabled: boolean };
 }
 
-const SECTION = "cursor2discord";
+const SECTION = "cursorUltimateRichPresence";
 
 export function readConfig(): Config {
   const c = vscode.workspace.getConfiguration(SECTION);
@@ -129,7 +129,7 @@ export function readConfig(): Config {
   };
 }
 
-/** Fires on any change under the `cursor2discord.` section. */
+/** Fires on any change under the `cursorUltimateRichPresence.` section. */
 export function onConfigChange(listener: (config: Config) => void): vscode.Disposable {
   return vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration(SECTION)) listener(readConfig());

@@ -17,6 +17,6 @@ Every row in [COVERAGE.md](COVERAGE.md) with a scenario name must pass via `test
 - [ ] Start Cursor Agent; hooks fire; card shows tool/command
 - [ ] Spawn parallel subagents; party / ops summary updates within ~15s
 - [ ] Start Claude Code in integrated terminal; Claude wins over Cursor Agent
-- [ ] Toggle `cursor2discord.activity.shell` off; shell ops disappear
+- [ ] Toggle `cursorUltimateRichPresence.activity.shell` off; shell ops disappear
 - [ ] Status bar kill switch clears / disables presence
 - [ ] `cursorAgentHooks: false` removes only our hooks.json entries

@@ -1,13 +1,13 @@
 {
-  "name": "cursor2discord",
+  "name": "cursor-ultimate-rich-presence",
   "owner": {
     "name": "UncleTyrone",
     "url": "https://github.com/UncleTyrone"
   },
   "plugins": [
     {
-      "name": "cursor2discord",
-      "source": "./plugins/cursor2discord",
+      "name": "cursor-ultimate-rich-presence",
+      "source": "./plugins/cursor-ultimate-rich-presence",
       "description": "Publishes what Claude Code is doing to a local file, so Cursor Ultimate Rich Presence can show it on your Discord profile."
     }
   ]

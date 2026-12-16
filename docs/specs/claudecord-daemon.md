@@ -11,7 +11,7 @@ Kept because the investigation turned up two things worth not rediscovering:
 
 - The plugin's hooks already fire in **any** terminal — iTerm, tmux, SSH, no
   editor at all — and already write sidecars to
-  `~/.claude/cursor2discord/sessions/`. Detection was never the blocker.
+  `~/.claude/cursor-ultimate-rich-presence/sessions/`. Detection was never the blocker.
 - The only reason out-of-editor sessions are invisible is that `DiscordClient`
   lives in the extension host. `src/presence/*` and `src/util/*` are already
   `vscode`-free, so the payload pipeline could move to a daemon unchanged,
@@ -52,7 +52,7 @@ therefore only exists while an editor window is open.
   versioned so one could be written, but none ships here.
 - **Non-Claude terminal commands** (`npm`, `pytest`, …) as presence.
 - **Renaming the extension ID, config keys, or command IDs.** `displayName` is
-  ClaudeCord; everything addressable stays `cursor2discord.*`. Existing installs
+  ClaudeCord; everything addressable stays `cursorUltimateRichPresence.*`. Existing installs
   keep updating and existing `settings.json` keeps applying.
 
 ---
@@ -70,7 +70,7 @@ Two facts from the current code make this cheap:
 1. `src/presence/*` and `src/util/*` are already `vscode`-free, with golden
    payload tests. The whole build/format/select pipeline moves as-is.
 2. The plugin already communicates by **sidecar files** in
-   `~/.claude/cursor2discord/sessions/`, which `claudeSession.ts` merely
+   `~/.claude/cursor-ultimate-rich-presence/sessions/`, which `claudeSession.ts` merely
    watches. A daemon watching the same directory gets identical data with zero
    plugin changes.
 
@@ -99,7 +99,7 @@ does not exist.
 
 ### File layout on disk
 
-All under `~/.claude/cursor2discord/` — the directory the plugin already uses, so
+All under `~/.claude/cursor-ultimate-rich-presence/` — the directory the plugin already uses, so
 there is no second root to reason about.
 
 ```
@@ -165,7 +165,7 @@ interface DaemonStatus {
 ### Distribution
 
 `tsup` grows a second entrypoint. The daemon is emitted **twice**: to
-`dist/daemon.js` for the `.vsix`, and to `plugins/cursor2discord/bin/daemon.mjs`,
+`dist/daemon.js` for the `.vsix`, and to `plugins/cursor-ultimate-rich-presence/bin/daemon.mjs`,
 which is committed because the plugin is installed straight from the git repo:
 `/plugin marketplace add` clones and runs, with no build step on the far side.
 
@@ -177,7 +177,7 @@ committed:
 - name: Daemon bundle is current
   run: |
     npm run build
-    git diff --exit-code plugins/cursor2discord/bin/daemon.mjs
+    git diff --exit-code plugins/cursor-ultimate-rich-presence/bin/daemon.mjs
 ```
 
 It runs alongside the existing version-agreement gate, before anything is

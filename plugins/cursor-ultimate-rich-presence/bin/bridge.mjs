@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * cursor2discord bridge.
+ * Cursor Ultimate Rich Presence — Claude Code bridge.
  *
  * Claude Code splits the data we need across two channels that never meet:
  * hooks know which tool is running but carry no token or cost data, and the
@@ -25,10 +25,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const SIDECAR_VERSION = 1;
 const SECRETISH =
   /(api[_-]?key|token|secret|password|passwd|authorization|bearer|sk-[a-z0-9]|AKIA[0-9A-Z])/i;
-const HOME_DIR = join(homedir(), ".claude", "cursor2discord");
+const HOME_DIR = join(homedir(), ".claude", "cursor-ultimate-rich-presence");
 const SESSIONS_DIR = join(HOME_DIR, "sessions");
 /**
- * Where `/cursor2discord:enable-tokens` puts its copy of this file. The status
+ * Where `/cursor-ultimate-rich-presence:enable-tokens` puts its copy of this file. The status
  * line needs a stable path — `${CLAUDE_PLUGIN_ROOT}` is undefined in that
  * context, and the plugin's own cache directory is versioned — so the copy has
  * to exist. `refreshTokenTierCopy` is what keeps it from becoming a fork.
@@ -266,7 +266,7 @@ function bashTarget(command) {
 /**
  * Keep the status line's copy of this file in step with the plugin.
  *
- * The copy is a snapshot taken at `/cursor2discord:enable-tokens` time, and
+ * The copy is a snapshot taken at `/cursor-ultimate-rich-presence:enable-tokens` time, and
  * before this it was never refreshed — a plugin update moved the hooks forward
  * and left the token tier running whatever shipped the day the user enabled it.
  * That divergence is silent by construction: the copy still exits 0 and still

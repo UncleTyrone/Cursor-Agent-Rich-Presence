@@ -20,7 +20,7 @@ describe("reconcileHooksJson", () => {
     );
     assert.equal(out.hooks!.afterFileEdit!.length, 2);
     assert.equal(out.hooks!.afterFileEdit![0]!.command, "other.sh");
-    assert.equal(out.hooks!.afterFileEdit![1]!._cursor2discord, HOOK_MARKER);
+    assert.equal(out.hooks!.afterFileEdit![1]!._cursorUltimateRichPresence, HOOK_MARKER);
     assert.ok(out.hooks!.sessionStart);
   });
 
@@ -39,7 +39,27 @@ describe("reconcileHooksJson", () => {
 
   it("registers Tab file hooks for activity.tab", () => {
     const out = reconcileHooksJson(null, "/bridge.mjs", true);
-    assert.ok(out.hooks!.beforeTabFileRead?.some((e) => e._cursor2discord === HOOK_MARKER));
-    assert.ok(out.hooks!.afterTabFileEdit?.some((e) => e._cursor2discord === HOOK_MARKER));
+    assert.ok(out.hooks!.beforeTabFileRead?.some((e) => e._cursorUltimateRichPresence === HOOK_MARKER));
+    assert.ok(out.hooks!.afterTabFileEdit?.some((e) => e._cursorUltimateRichPresence === HOOK_MARKER));
+  });
+
+  it("strips legacy cursor2discord hook markers on reconcile", () => {
+    const out = reconcileHooksJson(
+      {
+        version: 1,
+        hooks: {
+          preToolUse: [
+            { command: "node legacy.mjs", _cursor2discord: "cursor2discord-agent" },
+            { command: "other.sh" },
+          ],
+        },
+      },
+      "/bridge.mjs",
+      true,
+    );
+    assert.equal(out.hooks!.preToolUse!.length, 2);
+    assert.equal(out.hooks!.preToolUse![0]!.command, "other.sh");
+    assert.equal(out.hooks!.preToolUse![1]!._cursorUltimateRichPresence, HOOK_MARKER);
+    assert.equal(out.hooks!.preToolUse!.some((e) => e._cursor2discord), false);
   });
 });

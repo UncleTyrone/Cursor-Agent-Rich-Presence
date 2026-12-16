@@ -3,7 +3,7 @@
  * Preserves foreign entries; only adds/removes entries tagged with our marker.
  */
 
-export const HOOK_MARKER = "cursor2discord-agent";
+export const HOOK_MARKER = "cursor-ultimate-rich-presence-agent";
 
 export type HooksJson = {
   version?: number;
@@ -15,8 +15,20 @@ export interface HookEntry {
   matcher?: string;
   timeout?: number;
   /** Our reconciler stamps this so uninstall can remove only our hooks. */
+  _cursorUltimateRichPresence?: string;
+  /** Legacy marker from the cursor2discord package id — stripped on reconcile. */
   _cursor2discord?: string;
   [key: string]: unknown;
+}
+
+const LEGACY_HOOK_MARKER = "cursor2discord-agent";
+
+function isOurHookEntry(e: HookEntry): boolean {
+  return (
+    e._cursorUltimateRichPresence === HOOK_MARKER ||
+    e._cursor2discord === LEGACY_HOOK_MARKER ||
+    e._cursor2discord === HOOK_MARKER
+  );
 }
 
 const OBSERVE_EVENTS = [
@@ -57,7 +69,7 @@ export function reconcileHooksJson(
 
   const incoming = existing?.hooks ?? {};
   for (const [event, entries] of Object.entries(incoming)) {
-    const kept = (entries ?? []).filter((e) => e._cursor2discord !== HOOK_MARKER);
+    const kept = (entries ?? []).filter((e) => !isOurHookEntry(e));
     if (kept.length > 0) next.hooks![event] = kept;
   }
 
@@ -68,7 +80,7 @@ export function reconcileHooksJson(
     const entry: HookEntry = {
       command,
       timeout: 5,
-      _cursor2discord: HOOK_MARKER,
+      _cursorUltimateRichPresence: HOOK_MARKER,
     };
     const list = next.hooks![event] ?? [];
     list.push(entry);
@@ -81,6 +93,6 @@ export function reconcileHooksJson(
 export function hasOurHooks(doc: HooksJson | null | undefined): boolean {
   if (!doc?.hooks) return false;
   return Object.values(doc.hooks).some((entries) =>
-    (entries ?? []).some((e) => e._cursor2discord === HOOK_MARKER),
+    (entries ?? []).some((e) => isOurHookEntry(e)),
   );
 }

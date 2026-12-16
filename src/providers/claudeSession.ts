@@ -9,7 +9,7 @@ import { belongsTo } from "../util/paths.js";
 import { log } from "../log.js";
 
 /**
- * Reads the sidecar files written by the cursor2discord Claude Code plugin.
+ * Reads the sidecar files written by the Cursor Ultimate Rich Presence Claude Code plugin.
  *
  * This provider only ever reads. Installing and removing the plugin is done
  * through Claude Code's own commands, so there is no configuration here to
@@ -50,7 +50,7 @@ interface Sidecar {
 }
 
 function sessionsDir(): string {
-  return path.join(os.homedir(), ".claude", "cursor2discord", "sessions");
+  return path.join(os.homedir(), ".claude", "cursor-ultimate-rich-presence", "sessions");
 }
 
 export class ClaudeSessionProvider implements vscode.Disposable {

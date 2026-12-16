@@ -48,18 +48,19 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   }
 
   updateConfig(config: Config): void {
-    // Use watcher presence — not hooksLiveEnabled(oldConfig, store) — because
+    // Use sweep presence — not hooksLiveEnabled(oldConfig, store) — because
     // reconfigure installs hooks first and flips cursorHooksInstalled before we
     // run, which would make wasActive true and skip start() on enable.
-    const wasWatching = this.watcher !== undefined;
+    // Sweep (not fs.watch) is the durable "active" flag; watch can flap on error.
+    const wasActive = this.sweepTimer !== undefined;
     this.config = config;
     const nowActive = this.liveEnabled();
-    if (wasWatching && !nowActive) {
+    if (wasActive && !nowActive) {
       this.stop();
       this.clearSidecarFiles();
       this.store.patch({ cursorAgentLive: null });
       this.store.flush();
-    } else if (!wasWatching && nowActive) {
+    } else if (!wasActive && nowActive) {
       // Drop zombies rewritten by in-flight bridges after the disable clear.
       this.start({ purge: true });
     }
@@ -70,21 +71,31 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   }
 
   private start(opts: { purge?: boolean } = {}): void {
-    if (!this.liveEnabled() || this.watcher) return;
+    if (!this.liveEnabled() || this.sweepTimer) return;
     if (opts.purge) this.clearSidecarFiles();
+    this.openWatcher();
+    this.sweepTimer = setInterval(() => this.scan(), SWEEP_MS);
+    this.scan();
+  }
+
+  /** fs.watch can fail transiently — keep the sweep and retry on the next scan. */
+  private openWatcher(): void {
+    if (this.watcher) return;
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       this.watcher = fs.watch(this.dir, () => this.refresh());
       this.watcher.on("error", (error) => {
         log.debug(`agent sidecar watch failed: ${String(error)}`);
-        this.stop();
+        try {
+          this.watcher?.close();
+        } catch {
+          // ignore
+        }
+        this.watcher = undefined;
       });
     } catch (error) {
       log.debug(`could not watch ${this.dir}: ${String(error)}`);
-      return;
     }
-    this.sweepTimer = setInterval(() => this.scan(), SWEEP_MS);
-    this.scan();
   }
 
   private stop(): void {
@@ -103,6 +114,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
       }
       return;
     }
+    this.openWatcher();
 
     const folder = this.workspacePath();
     const now = Date.now();

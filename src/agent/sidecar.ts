@@ -86,9 +86,9 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
 }
 
 /** True when the family still has real tool/worker activity (not empty/thinking-only). */
-function familyHasWork(family: readonly AgentSidecar[]): boolean {
+function familyHasWork(family: readonly AgentSidecar[], now: number): boolean {
   return family.some((s) =>
-    s.operations.some(
+    reapStaleSubagents(s.operations, now).some(
       (o) => o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking"),
     ),
   );
@@ -135,7 +135,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   let bestScore = -1;
   let bestWork = -1;
   for (const family of groups.values()) {
-    const work = familyHasWork(family) ? 1 : 0;
+    const work = familyHasWork(family, now) ? 1 : 0;
     const score = Math.max(...family.map((s) => s.updatedAt));
     if (
       work > bestWork ||

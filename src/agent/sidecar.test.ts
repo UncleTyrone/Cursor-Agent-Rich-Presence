@@ -186,6 +186,40 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.id === "busy:main"));
   });
 
+  it("does not treat stale-only subagent rows as busy work", () => {
+    const stale = side({
+      conversationId: "stale",
+      startedAt: now - 60_000,
+      updatedAt: now - 1_000,
+      operations: [
+        op({
+          id: "stale:sub",
+          kind: "subagent",
+          tool: "Task",
+          category: "task",
+          since: now - SUBAGENT_STALE_MS - 1,
+        }),
+      ],
+    });
+    const fresh = side({
+      conversationId: "fresh",
+      startedAt: now,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "fresh:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([stale, fresh], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "fresh");
+  });
+
   it("merges sibling workers when the parent sidecar is missing", () => {
     const w1 = side({
       conversationId: "w1",

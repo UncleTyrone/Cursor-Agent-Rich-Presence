@@ -40,11 +40,10 @@ export function build(
   const details = clampField(format(template.details, snapshot, config, now));
 
   let state = clampField(format(template.state, snapshot, config, now));
-  // The Claude Code line leads with the session title and tokens, both of which
-  // need the token tier. Without it the template still resolves — `{cursorUptime}`
-  // always does — so an emptiness check isn't enough to notice there is nothing
-  // Claude-specific left to say. Ask the snapshot instead, and borrow the editing
-  // line rather than shipping `up 3h 12m` as a whole line of its own.
+  // The Claude Code line leads with session title / tokens / agent count. Without
+  // those the template may still resolve via `{workspace}` — but older templates
+  // used `{cursorUptime}` alone. Ask the snapshot for Claude-specific detail, and
+  // borrow the editing line when there is nothing session-shaped left to say.
   if (kind === "claudeCode" && !hasClaudeDetail(snapshot, config)) {
     state = clampField(format(config.templates.editing.state, snapshot, config, now));
   }

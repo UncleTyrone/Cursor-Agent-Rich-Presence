@@ -43,10 +43,15 @@ export function isClaudeActivityBusy(
 }
 
 /**
- * Keep rooted workspace sessions. Null-cwd busy orphans are adopted only when
- * they share a CLI `pid` with a busy rooted session (same Claude process Task
- * agents). Time proximity alone is not kinship — sidecars are global, so a
- * busy project A must not pull Task agents from project B.
+ * Keep rooted workspace sessions. Null-cwd busy orphans (Claude Task agents)
+ * are adopted when:
+ * - CLI: they share a `pid` with a busy rooted session, or
+ * - IDE: every busy rooted session is pid-less (panel stamps `pid: null`), the
+ *   orphan is also pid-less, and no *other* project's busy rooted sidecar is
+ *   updating in the same window (ambiguous kinship).
+ *
+ * THE BUG: IDE parents always have `pid: null`, so the old shared-pid-only
+ * path returned rooted alone → Discord said "1 agent" while Claude UI had 3.
  */
 export function filterClaudeSidecarsForWorkspace(
   sidecars: readonly ClaudeSidecarLike[],
@@ -70,18 +75,28 @@ export function filterClaudeSidecarsForWorkspace(
       .map((s) => s.pid)
       .filter((p): p is number => typeof p === "number"),
   );
-  if (rootedPids.size === 0) return rooted;
-
+  // Panel hooks never stamp a pid — empty set means IDE party, not "no orphans".
+  const ideParty = rootedPids.size === 0;
   const anchor = Math.max(...busyRooted.map((s) => s.updatedAt));
-  const orphanBusy = live.filter(
-    (s) =>
-      !rootedIds.has(s.sessionId) &&
-      !s.cwd &&
-      typeof s.pid === "number" &&
-      rootedPids.has(s.pid) &&
-      isClaudeActivityBusy(s.activity) &&
-      Math.abs(anchor - s.updatedAt) <= CLAUDE_ORPHAN_CLUSTER_MS,
-  );
+
+  const orphanBusy = live.filter((s) => {
+    if (rootedIds.has(s.sessionId) || s.cwd) return false;
+    if (!isClaudeActivityBusy(s.activity)) return false;
+    if (Math.abs(anchor - s.updatedAt) > CLAUDE_ORPHAN_CLUSTER_MS) return false;
+
+    if (typeof s.pid === "number" && rootedPids.has(s.pid)) return true;
+
+    // IDE Task agents: no pid to share with the panel parent.
+    if (!ideParty || typeof s.pid === "number") return false;
+    const foreignBusyRooted = live.some(
+      (o) =>
+        !rootedIds.has(o.sessionId) &&
+        !!o.cwd &&
+        isClaudeActivityBusy(o.activity) &&
+        Math.abs(o.updatedAt - s.updatedAt) <= CLAUDE_ORPHAN_CLUSTER_MS,
+    );
+    return !foreignBusyRooted;
+  });
   return [...rooted, ...orphanBusy];
 }
 

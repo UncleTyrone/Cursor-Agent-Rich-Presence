@@ -78,6 +78,67 @@ describe("mergeClaudeLive", () => {
     assert.ok(live.concurrent.some((a) => a.tool === "Bash"));
   });
 
+  it("THE BUG: IDE pid-null parent must still adopt null-cwd Task agents", () => {
+    // Live Discord: "1 agent — up 0m" + rotating sleep while Claude UI had 3.
+    // Panel hooks stamp pid:null / runtime:ide — shared-pid adoption never fired.
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      updatedAt: now - 1_000,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "sleep",
+        since: now - 1_000,
+      },
+    });
+    const writer = side({
+      sessionId: "task-writer",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      updatedAt: now - 800,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "agent1-a.ts",
+        since: now - 800,
+      },
+    });
+    const searcher = side({
+      sessionId: "task-searcher",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      updatedAt: now - 400,
+      activity: {
+        tool: "Grep",
+        verb: "searching",
+        target: null,
+        since: now - 400,
+      },
+    });
+    const shell = side({
+      sessionId: "task-shell",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      updatedAt: now,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "ls",
+        since: now,
+      },
+    });
+
+    const live = mergeClaudeLive([parent, writer, searcher, shell], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 4, live.concurrent.map((a) => a.sessionId).join(","));
+  });
+
   it("does not adopt null-cwd orphans when no rooted session exists", () => {
     const orphan = side({
       sessionId: "orphan",
@@ -193,5 +254,51 @@ describe("mergeClaudeLive", () => {
     assert.ok(live);
     assert.equal(live.concurrent.length, 1);
     assert.equal(live.concurrent[0]?.sessionId, "project-a");
+  });
+
+  it("IDE party must not adopt orphans when another project is also busy", () => {
+    const here = side({
+      sessionId: "here",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now,
+      },
+    });
+    const otherRooted = side({
+      sessionId: "other-root",
+      pid: null,
+      runtime: "ide",
+      cwd: "D:/Projects/Other",
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "b.ts",
+        since: now,
+      },
+    });
+    const ambiguousOrphan = side({
+      sessionId: "whose-task",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      updatedAt: now,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "sleep",
+        since: now,
+      },
+    });
+    const live = mergeClaudeLive([here, otherRooted, ambiguousOrphan], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 1);
+    assert.equal(live.concurrent[0]?.sessionId, "here");
   });
 });

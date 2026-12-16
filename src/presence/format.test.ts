@@ -72,13 +72,13 @@ describe("claude live variables", () => {
 });
 
 describe("token summary and durations", () => {
-  const STATE = "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — up {cursorUptime}";
+  const STATE = "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — {workspace} — {branch}";
 
   it("renders the shipped default line 2 in full", () => {
     const s = snapshot({ claudeLive: live(), sessionStartedAt: now - 3 * 3_600_000 - 12 * 60_000 });
     assert.equal(
       format(STATE, s, config, now),
-      "1 agent — add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
+      "1 agent — add rate limiting — 15.5K in / 1.2K out — 8% ctx — my-project — main",
     );
   });
 

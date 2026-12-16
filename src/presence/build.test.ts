@@ -33,11 +33,11 @@ describe("claude code payload", () => {
     sessionStartedAt: now - 3 * 3_600_000 - 12 * 60_000,
   });
 
-  it("is the full card: activity, title, tokens, uptime, session timer", () => {
+  it("is the full card: activity, title, tokens, workspace, session timer", () => {
     assert.deepEqual(build(base, config), {
       type: 0,
       details: "Claude Code — editing client.ts",
-      state: "1 agent — add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
+      state: "1 agent — add rate limiting — 15.5K in / 1.2K out — 8% ctx — my-project — main",
       startTimestamp: now,
       largeImageKey: `${ICON}/cursor.png`,
       largeImageText: "Opus — 15.5K in / 1.2K out — 8% ctx",
@@ -86,7 +86,7 @@ describe("claude code payload", () => {
       editor: editor(),
       claudeLive: live({ sessionTitle: null, tokens: null }),
     });
-    assert.equal(build(s, config)!.state, "1 agent — up 0m");
+    assert.equal(build(s, config)!.state, "1 agent — my-project — main");
   });
 
   it("borrows the editing line when an idle Claude session has no title and no tokens", () => {
@@ -131,7 +131,7 @@ describe("payload under privacy modes", () => {
 
   it("minimal drops the title, leaving tokens — which name nothing", () => {
     const activity = build(s, { ...config, privacy: { ...config.privacy, mode: "minimal" } })!;
-    assert.equal(activity.state, "1 agent — 15.5K in / 1.2K out — 8% ctx — up 0m");
+    assert.equal(activity.state, "1 agent — 15.5K in / 1.2K out — 8% ctx");
     assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
   });
 

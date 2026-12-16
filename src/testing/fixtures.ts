@@ -34,7 +34,7 @@ export const config: Config = {
     idle: { details: "Idle", state: "in {workspace}" },
     claudeCode: {
       details: "Claude Code — {claudeActivity}",
-      state: "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — up {cursorUptime}",
+      state: "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — {workspace} — {branch}",
     },
     cursorAi: {
       details: "Cursor Agent — {agentActivity}",

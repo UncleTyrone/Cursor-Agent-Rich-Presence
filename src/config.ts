@@ -112,7 +112,7 @@ export function readConfig(): Config {
         details: c.get<string>("templates.claudeCode.details", "Claude Code — {claudeActivity}"),
         state: c.get<string>(
           "templates.claudeCode.state",
-          "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — up {cursorUptime}",
+          "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — {workspace} — {branch}",
         ),
       },
       cursorAi: {

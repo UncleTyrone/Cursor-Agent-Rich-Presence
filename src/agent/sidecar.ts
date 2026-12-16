@@ -94,7 +94,10 @@ function familyPresence(family: readonly AgentSidecar[], now: number): number {
   let rank = 0;
   for (const s of family) {
     for (const o of reapStaleSubagents(s.operations, now)) {
-      if (o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking")) {
+      // Tab completions are momentary — never outrank a live Agent tool family.
+      if (o.category === "tab") {
+        rank = Math.max(rank, 1);
+      } else if (o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking")) {
         rank = Math.max(rank, 2);
       } else if (o.phase === "thinking" || o.category === "thinking") {
         rank = Math.max(rank, 1);
@@ -170,6 +173,11 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   const childIds = new Set(
     best.filter((s) => s.conversationId !== primary.conversationId).map((s) => s.conversationId),
   );
+  const childrenBusy = sorted.some(
+    (s) =>
+      s.conversationId !== primary.conversationId &&
+      familyPresence([s], now) >= 2,
+  );
   const ops = new Map<string, AgentOperation>();
   let updatedAt = primary.updatedAt;
   let model = primary.model;
@@ -177,8 +185,10 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
     for (const op of s.operations) {
-      if (s.conversationId === primary.conversationId && childIds.size > 0 && op.kind === "subagent") {
-        continue;
+      if (s.conversationId === primary.conversationId && childIds.size > 0) {
+        // Real workers replace parent Task placeholders and stop→thinking noise.
+        if (op.kind === "subagent") continue;
+        if (childrenBusy && (op.phase === "thinking" || op.category === "thinking")) continue;
       }
       ops.set(op.id, op);
     }

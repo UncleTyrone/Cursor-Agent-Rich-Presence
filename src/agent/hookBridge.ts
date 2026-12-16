@@ -126,8 +126,11 @@ export function applyHookEvent(
     // A new main-agent tool replaces the previous main op (stable id).
     // Subagents upsert by their own id and can run in parallel.
     let ops = base.operations;
-    if (op.kind === "main") {
-      ops = ops.filter((o) => o.kind === "subagent");
+    if (op.category === "tab") {
+      // Tab must not wipe :main Agent tools.
+      ops = base.operations;
+    } else if (op.kind === "main") {
+      ops = ops.filter((o) => o.kind === "subagent" || o.category === "tab");
     } else {
       // subagentStart follows Task preToolUse — drop the parent Task spawn row
       // so party size counts workers only.
@@ -147,9 +150,17 @@ export function applyHookEvent(
   }
 
   if (event === "postToolUseFailure") {
-    const tool = str(payload.tool_name);
-    const id = opId(conversationId, payload, tool);
-    // Drop the op — leaving phase:"failed" kept Discord on "running a command".
+    // Never fall back to :main when the failure looks like a worker — same trap
+    // as subagentStop omitting subagent_id.
+    const sub = subagentOpId(conversationId, payload);
+    if (sub) return { ...base, operations: base.operations.filter((o) => o.id !== sub) };
+    if (
+      payload.is_parallel_worker ||
+      (str(payload.subagent_type) && base.operations.some((o) => o.kind === "subagent"))
+    ) {
+      return { ...base, operations: removeOneSubagent(base.operations, payload) };
+    }
+    const id = `${conversationId}:main`;
     return { ...base, operations: base.operations.filter((o) => o.id !== id) };
   }
 
@@ -295,7 +306,14 @@ function subagentOpId(conversationId: string, payload: HookPayload): string | nu
 function opId(conversationId: string, payload: HookPayload, tool: string | null): string {
   const sub = subagentOpId(conversationId, payload);
   if (sub) return sub;
-  void tool;
+  const event = payload.hook_event_name ?? "";
+  if (
+    event === "beforeTabFileRead" ||
+    event === "afterTabFileEdit" ||
+    (tool && tool.toLowerCase().includes("tab"))
+  ) {
+    return `${conversationId}:tab`;
+  }
   return `${conversationId}:main`;
 }
 

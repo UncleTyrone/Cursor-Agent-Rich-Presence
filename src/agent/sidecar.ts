@@ -370,11 +370,17 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   // every scan. Strip abandoned *file* tools when the whole party is quiet; keep
   // Shell (between-tool sleeps) and mid-turn thinking.
   //
-  // Spawn grace must look at *all* workspace sidecars, not only the merged
-  // party — an empty peer that just sessionStart'd is why we used to flash
-  // Editing between "1 agent" and "3 agents".
-  const inSpawnGrace = sidecars.some((s) => now - s.startedAt <= PARALLEL_SPAWN_MS);
-  const partyQuiet = !inSpawnGrace && now - updatedAt > PARTY_QUIET_CLEAR_MS;
+  // THE BUG: spawn grace used to block quiet-clear for the entire PARALLEL_SPAWN_MS
+  // after startedAt — Discord stayed on "3 agents" for 5–15s after everyone
+  // finished. Only hold the card when an empty peer is still coming online, or
+  // a lone agent is still inside its own spawn window (peer not on disk yet).
+  const pendingEmptyPeer = sidecars.some(
+    (s) =>
+      now - s.startedAt <= PARALLEL_SPAWN_MS && familyPresence([s], now) === 0,
+  );
+  const aloneInSpawnWindow =
+    sorted.length === 1 && now - (sorted[0]?.startedAt ?? 0) <= PARALLEL_SPAWN_MS;
+  const partyQuiet = now - updatedAt > PARTY_QUIET_CLEAR_MS;
   if (partyQuiet) {
     operations = operations.filter(
       (o) => o.phase !== "running" || isShellRunningOp(o),
@@ -394,7 +400,23 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     const thinkingAlive = sorted.some((s) =>
       reapStaleSubagents(s.operations, now).some(isThinkingOp),
     );
-    if (!focusBusy && !thinkingAlive) return null;
+    if (!focusBusy && !thinkingAlive) {
+      if (!pendingEmptyPeer && !aloneInSpawnWindow) return null;
+      // Mid-spawn: keep a visible op so select() stays on cursorAi (not Editing).
+      if (operations.length === 0) {
+        const keep =
+          sorted
+            .flatMap((s) => reapStaleSubagents(s.operations, now))
+            .find(
+              (o) =>
+                o.category !== "tab" &&
+                !isTaskPlaceholder(o) &&
+                (o.phase === "running" || o.tool != null),
+            ) ?? null;
+        if (keep) operations = [keep];
+        else return null;
+      }
+    }
     // Put thinking back on the card so select() stays cursorAi (empty ops → Editing).
     if (operations.length === 0 && thinkingAlive && thinkingSourceId) {
       const src = sorted.find((s) => s.conversationId === thinkingSourceId) ?? sorted[0];
@@ -405,10 +427,11 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     }
   }
 
-  // Running/thinking peers, plus mid-spawn empties still inside the window.
+  // Running/thinking peers, plus empty peers still inside the spawn window.
   const partyCount = sorted.filter(
     (s) =>
-      familyPresence([s], now) >= 1 || now - s.startedAt <= PARALLEL_SPAWN_MS,
+      familyPresence([s], now) >= 1 ||
+      (now - s.startedAt <= PARALLEL_SPAWN_MS && familyPresence([s], now) === 0),
   ).length;
 
   return {

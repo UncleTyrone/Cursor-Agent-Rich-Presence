@@ -644,6 +644,61 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.tool === "Write"));
   });
 
+  it("THE BUG: finished parallel party must clear to editing inside spawn window", () => {
+    // All three done with leftover Write/Read; startedAt still within PARALLEL_SPAWN_MS.
+    // Old grace blocked quiet-clear for 15s → Discord stuck on "3 agents".
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 5_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          category: "write",
+          since: now - 8_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 4_500,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 400,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: "Read",
+          category: "read",
+          since: now - 7_000,
+        }),
+      ],
+    });
+    const shell = side({
+      conversationId: "shell",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 4_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 300,
+      operations: [
+        op({
+          id: "shell:main",
+          tool: "Write",
+          category: "write",
+          since: now - 6_000,
+        }),
+      ],
+    });
+    assert.equal(
+      mergeLiveSidecars([writer, searcher, shell], now),
+      null,
+      "done party must not stay latched for the full spawn window",
+    );
+  });
+
   it("THE BUG: 1 agent → Editing → 3 — quiet clear must not null while peer thinks", () => {
     // Both hooks quiet (partyQuiet); writer leftover Write; searcher still has
     // mid-turn thinking on disk. Old stillBusy only saw focus ops (thinking

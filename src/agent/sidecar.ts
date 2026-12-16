@@ -176,7 +176,7 @@ function familyKey(s: AgentSidecar, byId: Map<string, AgentSidecar>): string {
  *
  * Cursor Task / Composer workers often omit parent_conversation_id entirely —
  * each worker is its own family. Picking a single winner made Discord always
- * show "1 op". When multiple families have real tool work, combine them.
+ * show "1 agent". When multiple families have real tool work, combine them.
  *
  * Prefer running work, then thinking, over a fresher empty sessionStart.
  * Drop Task placeholders when real child/worker tools exist; keep kind:subagent Shell/Read.

@@ -137,7 +137,7 @@ function claudeHoverText(snapshot: Snapshot, config: Config): string | null {
   const parts: string[] = [];
   if (live.model && config.activity.model) parts.push(live.model);
   const n = claudeConcurrentOps(live).length;
-  if (n > 1) parts.push(`${n} ops`);
+  if (n > 1) parts.push(`${n} agents`);
   if (live.tokens && config.claudeCode.showTokens && config.activity.tokens) {
     parts.push(`${compact(live.tokens.input)} in / ${compact(live.tokens.output)} out`);
     parts.push(`${live.tokens.usedPercentage}% ctx`);
@@ -154,7 +154,7 @@ function agentHoverText(snapshot: Snapshot, config: Config): string | null {
   const parts: string[] = [];
   if (live.model && config.activity.model) parts.push(live.model);
   const n = visibleOperations(snapshot, config).length;
-  if (n > 1) parts.push(`${n} ops`);
+  if (n > 1) parts.push(`${n} agents`);
   parts.push(live.source === "hooks" ? "hooks" : "heuristic");
   return parts.join(" — ");
 }

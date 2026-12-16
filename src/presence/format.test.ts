@@ -78,7 +78,7 @@ describe("token summary and durations", () => {
     const s = snapshot({ claudeLive: live(), sessionStartedAt: now - 3 * 3_600_000 - 12 * 60_000 });
     assert.equal(
       format(STATE, s, config, now),
-      "1 op — add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
+      "1 agent — add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
     );
   });
 
@@ -103,7 +103,7 @@ describe("token summary and durations", () => {
         ],
       }),
     });
-    assert.equal(format("{claudeOpsSummary}", s, config, now), "2 ops");
+    assert.equal(format("{claudeOpsSummary}", s, config, now), "2 agents");
   });
 
   it("stays inside the 128-byte line budget", () => {

@@ -170,7 +170,7 @@ describe("mergeLiveSidecars", () => {
   it("THE BUG: unlinked Task workers (null parent) must combine for party size", () => {
     // Live sidecars from Discord multi-agent test: Cursor never stamped
     // parentConversationId on workers — each was its own family and merge
-    // picked one → always "1 op".
+    // picked one → always "1 agent".
     const workerA = side({
       conversationId: "ba41689b",
       parentConversationId: null,

@@ -126,12 +126,12 @@ export function resolveVariables(
       : null;
 
   const opsSummary =
-    ops.length > 1 ? `${ops.length} ops` : ops.length === 1 ? "1 op" : null;
+    ops.length > 1 ? `${ops.length} agents` : ops.length === 1 ? "1 agent" : null;
   const claudeOpsSummary =
     claudeOps.length > 1
-      ? `${claudeOps.length} ops`
+      ? `${claudeOps.length} agents`
       : claudeOps.length === 1
-        ? "1 op"
+        ? "1 agent"
         : null;
 
   return {

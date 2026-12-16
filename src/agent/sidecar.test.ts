@@ -503,6 +503,86 @@ describe("mergeLiveSidecars", () => {
     assert.equal(merged.operations[0]?.tool, "Shell");
   });
 
+  it("keeps a live MCP call when the party is quiet", () => {
+    const mcp = side({
+      conversationId: "mcp",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 5_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "mcp:main",
+          tool: "MCP:browser_navigate",
+          verb: "using MCP",
+          category: "mcp",
+          since: now - 5_000,
+        }),
+      ],
+    });
+    const leftover = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 4_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          category: "write",
+          since: now - 10_000,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([mcp, leftover], now);
+    assert.ok(merged, "in-flight MCP must survive partyQuiet");
+    assert.equal(merged.operations.some((o) => o.category === "mcp"), true);
+  });
+
+  it("THE BUG: quiet in-flight Shell must not hand Discord to a post-quiet newcomer", () => {
+    // Shell hooks silent ≥2s (npm test) still phase:running. Old legacyAllQuiet
+    // treated it as a finished leftover and preferred an unrelated thinker.
+    const shell = side({
+      conversationId: "shell",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 10_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "shell:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now - 8_000,
+        }),
+      ],
+    });
+    const newChat = side({
+      conversationId: "new-chat",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 400,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "new-chat:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+          since: now - 300,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([shell, newChat], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "shell");
+    assert.ok(merged.operations.some((o) => o.tool === "Shell"));
+    assert.equal(merged.conversationId === "new-chat", false);
+  });
+
   it("THE BUG: party must not drop co-spawned workers during between-tool sleeps", () => {
     // Writer/searcher sleep 4–8s between hooks — old PARALLEL_CLUSTER_MS=3s
     // dropped quiet workers so Discord flapped 3→1→2 agents. Quiet short tools
@@ -1715,6 +1795,21 @@ describe("isAgentSidecarLive", () => {
     const live = side({
       updatedAt: now - AGENT_ABANDONED_RUNNING_MS - 1,
       operations: [op({ tool: "Shell", category: "shell", since: now - 60_000 })],
+    });
+    assert.equal(isAgentSidecarLive(live, now), true);
+  });
+
+  it("keeps a long MCP call even when hooks have been quiet past abandon window", () => {
+    const live = side({
+      updatedAt: now - AGENT_ABANDONED_RUNNING_MS - 1,
+      operations: [
+        op({
+          tool: "MCP:browser_navigate",
+          category: "mcp",
+          verb: "using MCP",
+          since: now - 60_000,
+        }),
+      ],
     });
     assert.equal(isAgentSidecarLive(live, now), true);
   });

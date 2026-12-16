@@ -241,8 +241,13 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   // after those leftovers went quiet — including when the newcomer itself is
   // now toolBusy — but only when every legacy peer is quiet. A between-tool
   // sleep on one co-spawned worker must not hand Discord to a newer chat.
+  // In-flight Shell/MCP (hooks silent, still phase:running) are not leftovers.
+  const familyHasLongRunning = (f: readonly AgentSidecar[]): boolean =>
+    f.some((s) => reapStaleSubagents(s.operations, now).some(isLongRunningOp));
+  const familyHookQuiet = (f: readonly AgentSidecar[]): boolean =>
+    now - Math.max(...f.map((s) => s.updatedAt)) >= PARTY_QUIET_CLEAR_MS;
   const quietToolBusy = toolBusy.filter(
-    (f) => now - Math.max(...f.map((s) => s.updatedAt)) >= PARTY_QUIET_CLEAR_MS,
+    (f) => familyHookQuiet(f) && !familyHasLongRunning(f),
   );
   const quietLeftoverLastActive =
     quietToolBusy.length > 0
@@ -259,9 +264,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   const legacyActive = active.filter((f) => !postQuietCandidates.includes(f));
   const legacyAllQuiet =
     legacyActive.length > 0 &&
-    legacyActive.every(
-      (f) => now - Math.max(...f.map((s) => s.updatedAt)) >= PARTY_QUIET_CLEAR_MS,
-    );
+    legacyActive.every((f) => familyHookQuiet(f) && !familyHasLongRunning(f));
   const postQuietActive =
     postQuietCandidates.length > 0 && legacyAllQuiet ? postQuietCandidates : [];
 
@@ -277,7 +280,9 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
         const linkedBest = pickBestFamily(linkedTool.length > 0 ? linkedTool : linked, now);
         const linkedLatest = Math.max(...linkedBest.map((s) => s.startedAt));
         const linkedLastActive = Math.max(...linkedBest.map((s) => s.updatedAt));
-        const linkedQuiet = now - linkedLastActive >= PARTY_QUIET_CLEAR_MS;
+        const linkedQuiet =
+          now - linkedLastActive >= PARTY_QUIET_CLEAR_MS &&
+          !familyHasLongRunning(linkedBest);
         const extras = singletons.filter((f) => {
           const s = f[0]!;
           if (Math.abs(linkedLatest - s.startedAt) > PARALLEL_SPAWN_MS) return false;
@@ -466,7 +471,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   const partyQuiet = now - updatedAt > PARTY_QUIET_CLEAR_MS;
   let quietMidTurnThinkers = 0;
   if (partyQuiet) {
-    operations = operations.filter((o) => isShellRunningOp(o));
+    operations = operations.filter((o) => isLongRunningOp(o));
     if (operations.length === 0) {
       const thinkingSidecars = !hasRealToolWork
         ? sorted.filter((s) =>
@@ -498,11 +503,11 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     }
   }
 
-  // Quiet party size = live Shells, else mid-turn thinkers, else spawn keep.
+  // Quiet party size = live Shell/MCP, else mid-turn thinkers, else spawn keep.
   // Never count quiet leftover Write/Read peers — that was the hang.
   const partyCount = partyQuiet
     ? sorted.filter((s) =>
-        reapStaleSubagents(s.operations, now).some(isShellRunningOp),
+        reapStaleSubagents(s.operations, now).some(isLongRunningOp),
       ).length ||
       quietMidTurnThinkers ||
       (operations.length > 0 ? 1 : 0)
@@ -684,16 +689,18 @@ const STALE_MS = 6 * 60 * 60 * 1000;
 /** No hook traffic for this long + no live running op → not an active Agent. */
 export const AGENT_HOOK_IDLE_MS = 3 * 60 * 1000;
 
-function isShellRunningOp(op: AgentOperation): boolean {
+/** Shell / Bash / MCP — long-running; keep through quiet gaps like the bridge. */
+function isLongRunningOp(op: AgentOperation): boolean {
   if (op.phase !== "running") return false;
-  return op.category === "shell" || op.tool === "Shell" || op.tool === "Bash";
+  if (op.category === "shell" || op.tool === "Shell" || op.tool === "Bash") return true;
+  if (op.category === "mcp" || (op.tool != null && /^mcp:/i.test(op.tool))) return true;
+  return false;
 }
 
 function isShortRunningTool(op: AgentOperation): boolean {
   if (isTaskPlaceholder(op) || op.category === "tab") return false;
   if (op.phase === "thinking" || op.category === "thinking") return false;
-  if (isShellRunningOp(op)) return false;
-  if (op.category === "mcp" || (op.tool != null && /^mcp:/i.test(op.tool))) return false;
+  if (isLongRunningOp(op)) return false;
   return op.phase === "running" || op.tool != null;
 }
 
@@ -732,9 +739,9 @@ export function isAgentSidecarLive(sidecar: AgentSidecar, now: number): boolean 
 
   // Finished Task workers skip `stop` and leave phase:"running" Write/Read.
   // After a quiet gap (longer than between-tool sleeps), drop the sidecar so
-  // Discord returns to editing — unless a long Shell is still in flight.
+  // Discord returns to editing — unless Shell/MCP is still in flight.
   if (quietFor > AGENT_ABANDONED_RUNNING_MS) {
-    if (ops.some(isShellRunningOp)) return true;
+    if (ops.some(isLongRunningOp)) return true;
     return false;
   }
 

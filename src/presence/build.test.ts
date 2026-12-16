@@ -38,7 +38,7 @@ describe("claude code payload", () => {
       type: 0,
       details: "Claude Code — editing client.ts",
       state: "1 agent — add rate limiting — 15.5K in / 1.2K out — 8% ctx — my-project — main",
-      startTimestamp: now,
+      startTimestamp: base.sessionStartedAt,
       largeImageKey: `${ICON}/cursor.png`,
       largeImageText: "Opus — 15.5K in / 1.2K out — 8% ctx",
       smallImageKey: `${ICON}/claude.png`,
@@ -46,37 +46,24 @@ describe("claude code payload", () => {
     });
   });
 
-  it("counts from first Claude prompt when it is after Cursor boot", () => {
-    const boot = now - 10 * 60_000;
-    const firstPrompt = now - 3 * 60_000;
-    const s = snapshot({
-      sessionStartedAt: boot,
-      claudeLive: live({ startedAt: firstPrompt }),
-      claudeCode: { sessions: 1, since: firstPrompt },
-    });
-    assert.equal(build(s, config)!.startTimestamp, firstPrompt);
-  });
-
-  it("THE BUG: leftover Claude startedAt cannot predate Cursor boot", () => {
-    // Live disk: session startedAt ~18h ago, updatedAt fresh after reboot.
-    // Editing showed ~2m (sessionStartedAt); Claude card jumped to 1h+.
+  it("THE BUG: Claude and Cursor Agent share Cursor boot clock (not sidecar)", () => {
     const boot = now - 2 * 60_000;
-    const s = snapshot({
+    const claude = snapshot({
       sessionStartedAt: boot,
       claudeLive: live({ startedAt: now - 90 * 60_000 }),
-      claudeCode: { sessions: 1, since: now - 60_000 },
     });
-    assert.equal(build(s, config)!.startTimestamp, boot);
-  });
-
-  it("THE BUG: leftover Cursor Agent startedAt cannot predate Cursor boot", () => {
-    const boot = now - 2 * 60_000;
-    const s = snapshot({
+    const agents = snapshot({
       sessionStartedAt: boot,
       cursorHooksInstalled: true,
-      cursorAgentLive: agentLive({ startedAt: now - 17 * 60 * 60_000 }),
+      // Task workers stamp startedAt ≈ now — must NOT reset Discord elapsed.
+      cursorAgentLive: agentLive({ startedAt: now }),
     });
-    assert.equal(build(s, config)!.startTimestamp, boot);
+    assert.equal(build(claude, config)!.startTimestamp, boot);
+    assert.equal(build(agents, config)!.startTimestamp, boot);
+    assert.equal(
+      build(claude, config)!.startTimestamp,
+      build(agents, config)!.startTimestamp,
+    );
   });
 
   it("shows Claude thinking mid-turn when activity is thinking", () => {
@@ -283,15 +270,14 @@ describe("other states", () => {
     assert.equal(activity.largeImageText, "heuristic");
   });
 
-  it("keeps Cursor Agent elapsed timer on session start under parallel rotation", () => {
+  it("keeps Cursor Agent elapsed timer on Cursor boot under parallel rotation", () => {
     const boot = now - 180_000;
-    const sessionStart = now - 120_000;
     const s = snapshot({
       editor: editor(),
       sessionStartedAt: boot,
       cursorHooksInstalled: true,
       cursorAgentLive: agentLive({
-        startedAt: sessionStart,
+        startedAt: now - 120_000,
         operations: [
           agentOp({
             id: "c1:a",
@@ -312,8 +298,8 @@ describe("other states", () => {
     });
     const at0 = build(s, config, now)!;
     const at5s = build(s, config, now + 5_000)!;
-    assert.equal(at0.startTimestamp, sessionStart);
-    assert.equal(at5s.startTimestamp, sessionStart);
+    assert.equal(at0.startTimestamp, boot);
+    assert.equal(at5s.startTimestamp, boot);
   });
 
   it("drops the badge when there is no AI and no language to put in it", () => {

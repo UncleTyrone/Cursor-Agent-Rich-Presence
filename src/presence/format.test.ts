@@ -139,15 +139,15 @@ describe("token summary and durations", () => {
     assert.equal(format("{cursorUptime}", s, config, now), "0m");
   });
 
-  it("tracks the Claude session separately from Cursor's uptime", () => {
+  it("THE BUG: claudeUptime matches cursorUptime (shared Cursor boot clock)", () => {
     const s = snapshot({
       sessionStartedAt: now - 3 * 3_600_000,
       claudeLive: live({ startedAt: now - 63 * 60_000 }),
     });
-    assert.equal(format("{cursorUptime}/{claudeUptime}", s, config, now), "3h 0m/1h 3m");
+    assert.equal(format("{cursorUptime}/{claudeUptime}", s, config, now), "3h 0m/3h 0m");
   });
 
-  it("THE BUG: claudeUptime clamps to Cursor boot after leftover sidecars", () => {
+  it("claudeUptime ignores leftover sidecar startedAt", () => {
     const s = snapshot({
       sessionStartedAt: now - 2 * 60_000,
       claudeLive: live({ startedAt: now - 90 * 60_000 }),

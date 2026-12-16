@@ -165,18 +165,10 @@ export function resolveVariables(
     tokenSummary: tokens
       ? `${compact(tokens.input)} in / ${compact(tokens.output)} out — ${tokens.usedPercentage}% ctx`
       : null,
-    // Discord renders one counting timer, which the Claude session owns. Both
-    // durations are still wanted on the card, so they are also plain text.
-    // `sessionStartedAt` is extension activation, which is `onStartupFinished`
-    // — within a second or two of Cursor launching. Clamp Claude's clock the
-    // same way as build.startTimestamp so leftover sidecars cannot show 1h
-    // after a fresh Cursor boot.
+    // One Cursor-window clock for `{cursorUptime}` and `{claudeUptime}` —
+    // extension activate ≈ reboot. Sidecar startedAt is ignored (see build).
     cursorUptime: duration(now - snapshot.sessionStartedAt),
-    claudeUptime: claudeLive
-      ? duration(
-          now - Math.max(claudeLive.startedAt, snapshot.sessionStartedAt),
-        )
-      : null,
+    claudeUptime: claudeLive ? duration(now - snapshot.sessionStartedAt) : null,
     agentActivity,
     agentTool: focused?.tool ?? null,
     agentVerb: focused?.verb ?? null,

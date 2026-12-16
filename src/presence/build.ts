@@ -176,49 +176,22 @@ function agentHoverText(snapshot: Snapshot, config: Config): string | null {
 }
 
 /**
- * Discord elapsed timer for Claude / Cursor Agent.
+ * Discord elapsed timer.
  *
- * Prefer the sidecar's first-prompt `startedAt`, but never earlier than this
- * Cursor window (`sessionStartedAt` = extension activate ≈ reboot). Leftover
- * disk sidecars from a prior Cursor run keep ancient startedAt while still
- * updating — that made Discord show "1h online" right after a 2-minute boot,
- * and jumping from editing (boot clock) → agents (stale startedAt) broke the
- * timeline the moment any agent ran.
+ * Claude Code and Cursor Agent share one clock with editing: Cursor window
+ * open (`sessionStartedAt` = extension activate ≈ reboot). Sidecar
+ * `startedAt` is never used — leftovers showed hours after a fresh boot, and
+ * Task worker spawns (startedAt ≈ now) reset the timer when parallel agents
+ * started. One clock; reboot resets; parallel does not.
  */
-export function presenceStartedAt(
-  sidecarStartedAt: number | null | undefined,
-  sessionStartedAt: number,
-): number {
-  if (sidecarStartedAt == null || !Number.isFinite(sidecarStartedAt)) {
-    return sessionStartedAt;
-  }
-  return Math.max(sidecarStartedAt, sessionStartedAt);
-}
-
 function startFor(
   snapshot: Snapshot,
   config: Config,
   kind: ReturnType<typeof select>,
   _now: number,
 ): number {
-  // Keep the timer stable under parallel focus rotation — do not follow
-  // focusOperation.since (jumps every 5s and churns the Discord hash).
-  if (kind === "claudeCode" && snapshot.claudeLive) {
-    return presenceStartedAt(snapshot.claudeLive.startedAt, snapshot.sessionStartedAt);
-  }
-  if (kind === "claudeCode" && snapshot.claudeCode.since) {
-    return presenceStartedAt(snapshot.claudeCode.since, snapshot.sessionStartedAt);
-  }
-  if (kind === "cursorAi") {
-    if (snapshot.cursorAgentLive?.startedAt) {
-      return presenceStartedAt(
-        snapshot.cursorAgentLive.startedAt,
-        snapshot.sessionStartedAt,
-      );
-    }
-    if (snapshot.cursorAi.since) {
-      return presenceStartedAt(snapshot.cursorAi.since, snapshot.sessionStartedAt);
-    }
+  if (kind === "claudeCode" || kind === "cursorAi") {
+    return snapshot.sessionStartedAt;
   }
   return config.elapsedTimeResetsOnFileChange ? snapshot.fileOpenedAt : snapshot.sessionStartedAt;
 }

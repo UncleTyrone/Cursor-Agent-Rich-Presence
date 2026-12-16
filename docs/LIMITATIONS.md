@@ -1,6 +1,6 @@
 # Known limitations
 
-1. **Discord rate limit** — at most one presence send ~every 3s. High-rank activities (writes/commands) are latched through the coalesce window so a brief tool is not overwritten by Editing before Discord sees it. Focus moving to a terminal/panel no longer clears the last file editor.
+1. **Discord rate limit** — at most one presence send ~every 3s. High-rank activities (writes/commands) are latched through the coalesce window so a brief tool is not overwritten by Editing before Discord sees it. Cursor also **holds** the last Write/Read/Grep for that same window after the tool finishes — otherwise `postToolUse`→thinking made sub-second tools invisible (only long Shells showed). Focus moving to a terminal/panel no longer clears the last file editor.
 2. **Hooks require Node on PATH** — Cursor Agent bridge is `node "…/agent-bridge.mjs"`.
 3. **Claude live detail needs the companion plugin** — terminal detection alone shows a plain Claude state; the VS Code/Cursor panel needs the plugin for any Claude presence (IDE locks outlive chats, so they are not a session signal). Install with `/plugin install cursor-ultimate-rich-presence`.
 4. **Hosts without shell-integration APIs** — long terminal commands may not refresh activity mid-run; sticky last-file editor still avoids the Idle flash when focus moves to the terminal.

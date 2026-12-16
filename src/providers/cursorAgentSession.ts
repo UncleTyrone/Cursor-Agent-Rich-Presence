@@ -14,6 +14,7 @@ import {
   sidecarToLive,
   type AgentSidecar,
 } from "../agent/sidecar.js";
+import { applyToolHold, type ToolHold } from "../presence/toolHold.js";
 import { debounce } from "../util/throttle.js";
 import { log } from "../log.js";
 
@@ -34,6 +35,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private watcher: fs.FSWatcher | undefined;
   private sweepTimer: NodeJS.Timeout | undefined;
+  private toolHold: ToolHold | null = null;
   private readonly refresh = debounce<void>(() => this.scan(), DEBOUNCE_MS);
 
   constructor(
@@ -59,6 +61,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     const nowActive = this.liveEnabled();
     if (wasActive && !nowActive) {
       this.stop();
+      this.toolHold = null;
       this.clearSidecarFiles();
       this.store.patch({ cursorAgentLive: null });
       this.store.flush();
@@ -129,7 +132,21 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
       // Keep parent-linked workers even when their cwd is null/outside the folder.
       const lives = filterAgentSidecarsForWorkspace(live, folder);
       const merged = mergeLiveSidecars(lives, now);
-      this.store.patch({ cursorAgentLive: merged ? sidecarToLive(merged, now) : null });
+      if (!merged) {
+        this.toolHold = null;
+        this.store.patch({ cursorAgentLive: null });
+        this.store.flush();
+        return;
+      }
+      const liveState = sidecarToLive(merged, now);
+      const held = applyToolHold(liveState.operations, this.toolHold, now);
+      this.toolHold = held.hold;
+      this.store.patch({
+        cursorAgentLive: {
+          ...liveState,
+          operations: held.operations,
+        },
+      });
       this.store.flush();
     } catch (error) {
       // Corrupt sidecar ops must not freeze the sweep / suppress heuristic forever.

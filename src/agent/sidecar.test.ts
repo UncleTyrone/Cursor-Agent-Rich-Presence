@@ -644,6 +644,91 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.tool === "Write"));
   });
 
+  it("THE BUG: 1 agent → Editing → 3 — quiet clear must not null while peer thinks", () => {
+    // Both hooks quiet (partyQuiet); writer leftover Write; searcher still has
+    // mid-turn thinking on disk. Old stillBusy only saw focus ops (thinking
+    // already stripped for rotation) → null → Discord Editing.
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 10_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          verb: "writing",
+          target: "a.ts",
+          category: "write",
+          since: now - 30_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 9_000,
+      // Sidecar updatedAt quiet, but thinking op still within THINKING_STALE_MS.
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+          since: now - PARTY_QUIET_CLEAR_MS - 500,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([writer, searcher], now);
+    assert.ok(merged, "must not flash Editing while a peer is mid-turn thinking");
+    assert.equal(merged.partyCount, 2);
+    assert.ok(
+      merged.operations.some((o) => o.phase === "thinking"),
+      "focus card needs thinking so select() stays on cursorAi",
+    );
+    assert.equal(
+      merged.operations.some((o) => o.tool === "Write"),
+      false,
+      "leftover Write must still clear",
+    );
+  });
+
+  it("THE BUG: 1 agent → Editing instead of 2 — empty spawn peer joins party", () => {
+    // Co-spawned searcher sessionStart'd with no tools yet. Old merge ignored it
+    // (presence 0), quiet-cleared writer → Editing instead of "2 agents".
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 5_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          category: "write",
+          since: now - 4_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 1_000,
+      updatedAt: now - 1_000,
+      operations: [],
+    });
+    const merged = mergeLiveSidecars([writer, searcher], now);
+    assert.ok(merged, "empty co-spawned peer must block Editing flash");
+    assert.equal(merged.partyCount, 2, "show 2 agents while second Task is spawning");
+    assert.ok(merged.operations.some((o) => o.tool === "Write"));
+  });
+
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {
     const busy = side({
       conversationId: "busy",

@@ -280,6 +280,26 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   }
   if (best.length === 0) return null;
 
+  // THE BUG: Task workers often sit empty / Task-placeholder until their first
+  // tool. They were invisible to `active`, so a quiet first agent cleared to
+  // null → Discord flashed Editing instead of "2 agents" while peers spawned.
+  {
+    const inBest = new Set(best.map((s) => s.conversationId));
+    const anchorStart = Math.max(...best.map((s) => s.startedAt));
+    const spawnExtras: AgentSidecar[] = [];
+    for (const f of families) {
+      if (f.some((s) => inBest.has(s.conversationId))) continue;
+      const maxStarted = Math.max(...f.map((s) => s.startedAt));
+      if (
+        Math.abs(anchorStart - maxStarted) <= PARALLEL_SPAWN_MS &&
+        now - maxStarted <= PARALLEL_SPAWN_MS
+      ) {
+        spawnExtras.push(...f);
+      }
+    }
+    if (spawnExtras.length > 0) best = [...best, ...spawnExtras];
+  }
+
   const sorted = [...best].sort((a, b) => a.startedAt - b.startedAt);
   // Prefer a real root sidecar as primary when the family key is a missing parent.
   const primary =
@@ -349,15 +369,20 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   // Write/Read on disk. Re-emitting that card same-hash-cleared deferred Editing
   // every scan. Strip abandoned *file* tools when the whole party is quiet; keep
   // Shell (between-tool sleeps) and mid-turn thinking.
-  // Skip quiet-clear while any member is still inside the spawn window — that
-  // gap used to flash Editing as each parallel Task came online.
-  const inSpawnGrace = sorted.some((s) => now - s.startedAt <= PARALLEL_SPAWN_MS);
+  //
+  // Spawn grace must look at *all* workspace sidecars, not only the merged
+  // party — an empty peer that just sessionStart'd is why we used to flash
+  // Editing between "1 agent" and "3 agents".
+  const inSpawnGrace = sidecars.some((s) => now - s.startedAt <= PARALLEL_SPAWN_MS);
   const partyQuiet = !inSpawnGrace && now - updatedAt > PARTY_QUIET_CLEAR_MS;
   if (partyQuiet) {
     operations = operations.filter(
       (o) => o.phase !== "running" || isShellRunningOp(o),
     );
-    const stillBusy = operations.some(
+    // THE BUG: focus ops already dropped thinking (rotation). stillBusy used to
+    // inspect only that stripped list, so leftover Write/Read clear → null →
+    // Editing while peers were mid-turn thinking. Check raw sidecars for think.
+    const focusBusy = operations.some(
       (o) =>
         o.category !== "tab" &&
         !isTaskPlaceholder(o) &&
@@ -366,11 +391,25 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
           o.category === "thinking" ||
           (o.tool != null && o.phase !== "thinking")),
     );
-    if (!stillBusy) return null;
+    const thinkingAlive = sorted.some((s) =>
+      reapStaleSubagents(s.operations, now).some(isThinkingOp),
+    );
+    if (!focusBusy && !thinkingAlive) return null;
+    // Put thinking back on the card so select() stays cursorAi (empty ops → Editing).
+    if (operations.length === 0 && thinkingAlive && thinkingSourceId) {
+      const src = sorted.find((s) => s.conversationId === thinkingSourceId) ?? sorted[0];
+      if (src) {
+        const thinkOp = reapStaleSubagents(src.operations, now).find(isThinkingOp);
+        if (thinkOp) operations = [thinkOp];
+      }
+    }
   }
 
-  // Sidecars with real work or mid-turn thinking — not Task-only placeholders.
-  const partyCount = sorted.filter((s) => familyPresence([s], now) >= 1).length;
+  // Running/thinking peers, plus mid-spawn empties still inside the window.
+  const partyCount = sorted.filter(
+    (s) =>
+      familyPresence([s], now) >= 1 || now - s.startedAt <= PARALLEL_SPAWN_MS,
+  ).length;
 
   return {
     version: AGENT_SIDECAR_VERSION,

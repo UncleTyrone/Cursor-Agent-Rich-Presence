@@ -63,6 +63,14 @@ export function categoryForTool(tool: string | null | undefined, event?: string)
   return "other";
 }
 
+/** Task / subagentStart spawn rows — not real tool work worth headlining. */
+export function isTaskPlaceholder(op: {
+  readonly tool?: string | null;
+  readonly category?: string;
+}): boolean {
+  return op.tool === "Task" || op.category === "task";
+}
+
 export function verbForTool(tool: string | null): string {
   if (!tool) return "thinking";
   const map: Record<string, string> = {
@@ -73,7 +81,7 @@ export function verbForTool(tool: string | null): string {
     Read: "reading",
     Shell: "running a command",
     Bash: "running a command",
-    Task: "delegating to a subagent",
+    Task: "delegating",
     WebFetch: "reading the web",
     WebSearch: "searching the web",
     Grep: "searching",

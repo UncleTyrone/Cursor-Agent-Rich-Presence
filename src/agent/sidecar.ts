@@ -7,8 +7,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { belongsTo } from "../util/paths.js";
-import type { AgentOperation, CursorAgentLiveState } from "./types.js";
+import { isTaskPlaceholder, type AgentOperation, type CursorAgentLiveState } from "./types.js";
 
+export { isTaskPlaceholder };
 export const AGENT_SIDECAR_VERSION = 1;
 
 function isValidOperation(value: unknown): value is AgentOperation {
@@ -92,11 +93,6 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
     operations: reapStaleSubagents(sidecar.operations, now),
     updatedAt: sidecar.updatedAt,
   };
-}
-
-/** Task / subagentStart placeholders — not real tool work. kind:subagent alone is not enough; workers mark Shell/Read as kind:subagent too. */
-function isTaskPlaceholder(o: AgentOperation): boolean {
-  return o.tool === "Task" || o.category === "task";
 }
 
 /**
@@ -263,8 +259,12 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   };
 }
 
-/** Task placeholders often never emit subagentStop — drop aged Task rows only. */
-export const SUBAGENT_STALE_MS = 5 * 60 * 1000;
+/**
+ * Task placeholders often never emit subagentStop. Keep them briefly so a
+ * spawn can link to workers, then drop — otherwise Discord parks on
+ * "delegating…" for minutes while nothing is happening.
+ */
+export const SUBAGENT_STALE_MS = 20_000;
 /** Tab completions are momentary — do not hold Agent presence for 30m. */
 export const TAB_STALE_MS = 15_000;
 /**

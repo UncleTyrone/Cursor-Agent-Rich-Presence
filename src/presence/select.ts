@@ -38,20 +38,20 @@ export function isClaudeActive(snapshot: Snapshot): boolean {
 }
 
 /**
- * Cursor Agent is busy from confirmed hooks (tools or mid-turn thinking) or
- * the heuristic when hooks are absent.
+ * Cursor Agent is busy from confirmed hooks (real tools or mid-turn thinking)
+ * or the heuristic when hooks are absent.
  *
- * Mid-turn thinking (postToolUse → thinking until next preToolUse) counts.
- * Between-turn idle does not: `stop` clears ops entirely, so an empty sidecar
- * never wins over editing.
+ * Task-only "delegating…" is not busy — those placeholders stick after spawn
+ * and made Discord claim the agent was working while nothing was happening.
+ * Mid-turn thinking counts. Between-turn idle does not (`stop` clears ops).
  */
 export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean {
   if (!config.detectCursorAi) return false;
   const live = snapshot.cursorAgentLive;
   if (live !== null) {
     if (live.source === "heuristic") return true;
-    const visible = visibleOperations(snapshot, config);
-    return visible.some((op) => op.category !== "tab");
+    // visibleOperations already drops Tab + Task placeholders.
+    return visibleOperations(snapshot, config).length > 0;
   }
   if (snapshot.cursorHooksInstalled) return false;
   return snapshot.cursorAi.active;

@@ -89,8 +89,26 @@ export const scenarios: Scenario[] = [
           cursorHooksInstalled: true,
           cursorAgentLive: agentLive({
             operations: [
-              agentOp({ id: "c1:sub:a", kind: "subagent", parentId: "c1:main", target: "explore", category: "task", tool: "Task", verb: "delegating to a subagent", since: now }),
-              agentOp({ id: "c1:sub:b", kind: "subagent", parentId: "c1:main", target: "shell", category: "task", tool: "Task", verb: "delegating to a subagent", since: now + 1 }),
+              agentOp({
+                id: "c1:sub:a",
+                kind: "subagent",
+                parentId: "c1:main",
+                target: "explore.ts",
+                category: "read",
+                tool: "Read",
+                verb: "reading",
+                since: now,
+              }),
+              agentOp({
+                id: "c1:sub:b",
+                kind: "subagent",
+                parentId: "c1:main",
+                target: "npm test",
+                category: "shell",
+                tool: "Shell",
+                verb: "running a command",
+                since: now + 1,
+              }),
             ],
           }),
         },

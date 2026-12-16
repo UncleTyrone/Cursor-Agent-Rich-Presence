@@ -1,5 +1,5 @@
 import type { Config } from "../config.js";
-import type { AgentOperation } from "../agent/types.js";
+import { isTaskPlaceholder, type AgentOperation } from "../agent/types.js";
 import type { Snapshot } from "../state.js";
 import { displayFileTarget } from "../util/sanitize.js";
 import { focusOperation } from "./rotate.js";
@@ -22,12 +22,12 @@ export function visibleOperations(
   if (!live) return [];
   const filtered = live.operations.filter((op) => {
     if (op.category === "thinking" && !config.activity.thinking) return false;
+    // Task spawn rows are not real work — they pin "delegating…" forever.
+    if (isTaskPlaceholder(op)) return false;
     return config.activity[op.category] !== false;
   });
-  // Tab completions must not inflate party size or steal focus from real tools.
-  const hasAgentTool = filtered.some((op) => op.category !== "tab");
-  if (hasAgentTool) return filtered.filter((op) => op.category !== "tab");
-  return filtered;
+  // Tab / empty → nothing for Agent presence (fall through to editing).
+  return filtered.filter((op) => op.category !== "tab");
 }
 
 export function resolveVariables(

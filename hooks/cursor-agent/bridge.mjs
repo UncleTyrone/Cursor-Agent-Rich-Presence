@@ -52,7 +52,7 @@ const VERBS = {
   Read: "reading",
   Shell: "running a command",
   Bash: "running a command",
-  Task: "delegating to a subagent",
+  Task: "delegating",
   WebFetch: "reading the web",
   WebSearch: "searching the web",
   Grep: "searching",
@@ -134,7 +134,7 @@ function readStdin() {
   }
 }
 
-const SUBAGENT_STALE_MS = 5 * 60 * 1000;
+const SUBAGENT_STALE_MS = 20_000;
 const TAB_STALE_MS = 15_000;
 
 function applyPayload(payload) {

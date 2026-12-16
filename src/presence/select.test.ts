@@ -127,6 +127,26 @@ describe("select priority", () => {
     assert.equal(isCursorAgentActive(s, config), false);
     assert.equal(select(s, config), "editing");
   });
+
+  it("does not treat Task-only delegating as Cursor Agent", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          agentOp({
+            tool: "Task",
+            verb: "delegating",
+            target: "generalPurpose",
+            category: "task",
+          }),
+        ],
+      }),
+    });
+    assert.equal(isCursorAgentActive(s, config), false);
+    assert.equal(select(s, config), "editing");
+  });
 });
 
 describe("busy switching between Claude and Cursor Agent", () => {

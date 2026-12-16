@@ -9,7 +9,7 @@ import {
   resolveVariables,
   visibleOperations,
 } from "./format.js";
-import { focusOperation, partySize } from "./rotate.js";
+import { partySize } from "./rotate.js";
 import { select } from "./select.js";
 
 export interface Activity {
@@ -171,9 +171,8 @@ function startFor(
   if (kind === "claudeCode" && snapshot.claudeLive) return snapshot.claudeLive.startedAt;
   if (kind === "claudeCode" && snapshot.claudeCode.since) return snapshot.claudeCode.since;
   if (kind === "cursorAi") {
-    // Prefer the focused tool's start — conversation startedAt is hours old.
-    const focused = focusOperation(visibleOperations(snapshot, config), now);
-    if (focused?.since) return focused.since;
+    // Same as Claude: do not follow focusOperation.since — parallel peers
+    // rotate every 5s and would jump Discord's elapsed timer + churn the hash.
     if (snapshot.cursorAgentLive?.startedAt) return snapshot.cursorAgentLive.startedAt;
     if (snapshot.cursorAi.since) return snapshot.cursorAi.since;
   }

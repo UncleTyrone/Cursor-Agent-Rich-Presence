@@ -2,7 +2,15 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import { assetForLanguage } from "./assets.js";
 import { build } from "./build.js";
-import { config, editor, live, now, snapshot } from "../testing/fixtures.js";
+import {
+  agentLive,
+  agentOp,
+  config,
+  editor,
+  live,
+  now,
+  snapshot,
+} from "../testing/fixtures.js";
 
 /**
  * Golden payloads. `format` proves the strings; this proves the whole object
@@ -187,6 +195,37 @@ describe("other states", () => {
     const activity = build(s, config)!;
     assert.equal(activity.details, "Cursor Agent — working");
     assert.equal(activity.largeImageText, "heuristic");
+  });
+
+  it("keeps Cursor Agent elapsed timer on session start under parallel rotation", () => {
+    const sessionStart = now - 120_000;
+    const s = snapshot({
+      editor: editor(),
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        startedAt: sessionStart,
+        operations: [
+          agentOp({
+            id: "c1:a",
+            tool: "Write",
+            verb: "writing",
+            category: "write",
+            since: now - 2_000,
+          }),
+          agentOp({
+            id: "c1:b",
+            tool: "Shell",
+            verb: "running a command",
+            category: "shell",
+            since: now,
+          }),
+        ],
+      }),
+    });
+    const at0 = build(s, config, now)!;
+    const at5s = build(s, config, now + 5_000)!;
+    assert.equal(at0.startTimestamp, sessionStart);
+    assert.equal(at5s.startTimestamp, sessionStart);
   });
 
   it("drops the badge when there is no AI and no language to put in it", () => {

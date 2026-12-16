@@ -56,6 +56,24 @@ export function isClaudeActivityBusy(
   return activity.verb === "thinking" || activity.verb === "responding";
 }
 
+/** Busy if primary activity or any per-agent / per-tool operation is live. */
+export function isClaudeSidecarBusy(s: ClaudeSidecarLike): boolean {
+  if (isClaudeActivityBusy(s.activity)) return true;
+  const raw = s.operations;
+  if (!raw || typeof raw !== "object") return false;
+  return Object.values(raw).some(
+    (o) => !!o && typeof o.verb === "string" && isClaudeActivityBusy(o),
+  );
+}
+
+function isTaskDelegatingOp(o: ClaudeSidecarOperation): boolean {
+  return (
+    o.tool === "Task" ||
+    o.tool === "Agent" ||
+    o.verb === "delegating to a subagent"
+  );
+}
+
 /**
  * Keep rooted workspace sessions. Null-cwd busy orphans (Claude Task agents)
  * are adopted when:
@@ -81,7 +99,8 @@ export function filterClaudeSidecarsForWorkspace(
   if (rooted.length === 0) return [];
 
   const rootedIds = new Set(rooted.map((s) => s.sessionId));
-  const busyRooted = rooted.filter((s) => isClaudeActivityBusy(s.activity));
+  // Parent may have null activity while Task agent ops are still live.
+  const busyRooted = rooted.filter((s) => isClaudeSidecarBusy(s));
   if (busyRooted.length === 0) return rooted;
 
   const rootedPids = new Set(
@@ -92,11 +111,17 @@ export function filterClaudeSidecarsForWorkspace(
   // Panel hooks never stamp a pid — empty set means IDE party, not "no orphans".
   const ideParty = rootedPids.size === 0;
   const anchor = Math.max(...busyRooted.map((s) => s.updatedAt));
+  const spawnAnchor = Math.max(...busyRooted.map((s) => s.startedAt));
 
   const orphanBusy = live.filter((s) => {
     if (rootedIds.has(s.sessionId) || s.cwd) return false;
-    if (!isClaudeActivityBusy(s.activity)) return false;
-    if (Math.abs(anchor - s.updatedAt) > CLAUDE_ORPHAN_CLUSTER_MS) return false;
+    if (!isClaudeSidecarBusy(s)) return false;
+    // updatedAt skew OR co-spawned startedAt (between-tool sleeps used to drop
+    // quiet orphans → Discord flapped 3→1/2 like Cursor before partyCount).
+    const freshEnough =
+      Math.abs(anchor - s.updatedAt) <= CLAUDE_ORPHAN_CLUSTER_MS ||
+      Math.abs(spawnAnchor - s.startedAt) <= CLAUDE_ORPHAN_CLUSTER_MS;
+    if (!freshEnough) return false;
 
     if (typeof s.pid === "number" && rootedPids.has(s.pid)) return true;
 
@@ -106,7 +131,7 @@ export function filterClaudeSidecarsForWorkspace(
       (o) =>
         !rootedIds.has(o.sessionId) &&
         !!o.cwd &&
-        isClaudeActivityBusy(o.activity) &&
+        isClaudeSidecarBusy(o) &&
         Math.abs(o.updatedAt - s.updatedAt) <= CLAUDE_ORPHAN_CLUSTER_MS,
     );
     return !foreignBusyRooted;
@@ -153,8 +178,20 @@ export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentAct
     const list = Object.values(raw).filter(
       (o): o is ClaudeSidecarOperation => !!o && typeof o.id === "string" && typeof o.verb === "string",
     );
-    const agents = list.filter((o) => o.kind === "agent");
-    const party = (agents.length > 0 ? agents : list).filter(isOpBusy);
+    const busy = list.filter(isOpBusy);
+    const agents = busy.filter((o) => o.kind === "agent");
+    const tasks = busy.filter((o) => o.kind !== "agent" && isTaskDelegatingOp(o));
+    // THE BUG: `agents.length > 0 ? agents : list` dropped pending Task rows the
+    // moment the first subagent hooked → Discord flapped 3→1/2 while Claude UI
+    // still showed 3 agents (same class of bug as Cursor before partyCount).
+    let party: ClaudeSidecarOperation[];
+    if (agents.length === 0) {
+      party = busy;
+    } else if (tasks.length > agents.length) {
+      party = tasks;
+    } else {
+      party = agents;
+    }
     if (party.length > 0) {
       return party.map((o) => ({
         sessionId: `${s.sessionId}:${o.id}`,

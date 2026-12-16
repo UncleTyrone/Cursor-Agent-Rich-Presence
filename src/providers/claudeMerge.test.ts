@@ -311,6 +311,124 @@ describe("mergeClaudeLive", () => {
     assert.equal(live.concurrent.length, 4);
   });
 
+  it("THE BUG: mid-spawn must keep 3 agents while only 1 subagent has hooked", () => {
+    // First agent_id appeared; two Task placeholders still pending. Old merge
+    // preferred agents-only → Discord 3→1 while Claude UI still showed 3.
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "agent1-a.ts",
+        since: now,
+      },
+      operations: {
+        toolu_writer: {
+          id: "toolu_writer",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 3_000,
+        },
+        toolu_searcher: {
+          id: "toolu_searcher",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 2_000,
+        },
+        toolu_shell: {
+          id: "toolu_shell",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 1_000,
+        },
+        agent_writer: {
+          id: "agent_writer",
+          kind: "agent",
+          tool: "Write",
+          verb: "writing",
+          target: "agent1-a.ts",
+          since: now,
+        },
+      },
+    });
+    const live = mergeClaudeLive([parent], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 3, live.concurrent.map((a) => a.sessionId).join(","));
+  });
+
+  it("THE BUG: quiet orphan Task mid-sleep must stay in the party", () => {
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      startedAt: now - 10_000,
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now,
+      },
+    });
+    const writer = side({
+      sessionId: "task-writer",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      startedAt: now - 9_000,
+      // updatedAt past CLAUDE_ORPHAN_CLUSTER_MS — must still stay via startedAt window.
+      updatedAt: now - 20_000,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "agent1-a.ts",
+        since: now - 20_000,
+      },
+    });
+    const searcher = side({
+      sessionId: "task-searcher",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      startedAt: now - 9_500,
+      updatedAt: now - 100,
+      activity: {
+        tool: "Grep",
+        verb: "searching",
+        target: null,
+        since: now - 100,
+      },
+    });
+    const shell = side({
+      sessionId: "task-shell",
+      pid: null,
+      runtime: "ide",
+      cwd: null,
+      startedAt: now - 8_500,
+      updatedAt: now - 18_000,
+      activity: {
+        tool: null,
+        verb: "thinking",
+        target: null,
+        since: now - 18_000,
+      },
+    });
+    const live = mergeClaudeLive([parent, writer, searcher, shell], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 4, live.concurrent.map((a) => a.sessionId).join(","));
+  });
+
   it("prefers agent_id rows over parent Task placeholders once subagents hook", () => {
     const parent = side({
       sessionId: "ide-parent",

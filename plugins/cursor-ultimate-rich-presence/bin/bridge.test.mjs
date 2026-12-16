@@ -72,6 +72,17 @@ describe("activity lifecycle", () => {
     assert.equal(frag.operationPatch.upsert.id, "agent_1");
   });
 
+  it("drops Task placeholders on PostToolUse so party can prefer agent rows", () => {
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PostToolUse",
+      tool_name: "Task",
+      tool_use_id: "toolu_task1",
+    });
+    assert.deepEqual(out.operationPatch, { remove: "toolu_task1" });
+    assert.equal(out.activity, undefined);
+  });
+
   it("THE BUG: short tools keep activity on PostToolUse (Discord coalesce)", () => {
     // Old bridge wiped to thinking → Write/Grep never survived coalesce; only sleep did.
     const out = fromHook({

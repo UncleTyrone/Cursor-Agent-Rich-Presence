@@ -231,14 +231,14 @@ function fromHook(payload) {
   if (event === "PostToolUse" || event === "PostToolUseFailure") {
     const tool = str(payload.tool_name);
     const command = str(payload.tool_input?.command);
+    const id = operationId(payload);
+    const agent = operationKind(payload) === "agent";
     // Pace sleeps never replaced activity on PreToolUse — don't invent thinking.
     if ((tool === "Bash" || tool === "Shell") && isPaceSleepCommand(command)) {
       return base;
     }
     if (tool === "Bash" || tool === "Shell") {
       const since = Date.now();
-      const id = operationId(payload);
-      const agent = operationKind(payload) === "agent";
       return {
         ...base,
         activity: { tool: null, verb: "thinking", target: null, since },
@@ -255,6 +255,12 @@ function fromHook(payload) {
             }
           : { remove: id },
       };
+    }
+    // Task/Agent placeholders only exist until workers hook — drop them so
+    // concurrentFromSidecar can prefer real agent_id rows without under-counting
+    // mid-spawn (3 Tasks → 1 agent flap) or over-counting after SubagentStop.
+    if (!agent && (tool === "Task" || tool === "Agent")) {
+      return { ...base, operationPatch: { remove: id } };
     }
     // Short tools: omit activity + operationPatch so merge keeps PreToolUse.
     return base;

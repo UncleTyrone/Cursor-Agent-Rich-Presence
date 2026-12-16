@@ -98,8 +98,13 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
 /**
  * Unlinked Task workers that omit parent_conversation_id still share a spawn
  * window — cluster tool-busy singleton families within this skew for party size.
+ * `updatedAt` alone is too weak: two unrelated chats in the same folder can
+ * overlap within 3s. Also require `startedAt` within PARALLEL_SPAWN_MS so only
+ * co-spawned workers merge, not long-lived parallel chats.
  */
 export const PARALLEL_CLUSTER_MS = 3_000;
+/** Task/Composer workers from one spawn share a start window; unrelated chats do not. */
+export const PARALLEL_SPAWN_MS = 60_000;
 
 function pickBestFamily(
   families: readonly (readonly AgentSidecar[])[],
@@ -205,13 +210,22 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       best = pickBestFamily(linked, now);
     } else {
       // Cursor Task workers omit parent_conversation_id — each is a singleton
-      // family. Cluster ones that are live together so party size works.
+      // family. Cluster ones that are live together *and* co-spawned so party
+      // size works without merging unrelated Agent chats in the same folder.
       const freshest = Math.max(
         ...toolBusy.map((f) => Math.max(...f.map((s) => s.updatedAt))),
       );
-      const cluster = toolBusy.filter(
-        (f) => freshest - Math.max(...f.map((s) => s.updatedAt)) <= PARALLEL_CLUSTER_MS,
+      const freshestStart = Math.max(
+        ...toolBusy.map((f) => Math.max(...f.map((s) => s.startedAt))),
       );
+      const cluster = toolBusy.filter((f) => {
+        const maxUpdated = Math.max(...f.map((s) => s.updatedAt));
+        const maxStarted = Math.max(...f.map((s) => s.startedAt));
+        return (
+          freshest - maxUpdated <= PARALLEL_CLUSTER_MS &&
+          freshestStart - maxStarted <= PARALLEL_SPAWN_MS
+        );
+      });
       best = cluster.length > 1 ? cluster.flat() : pickBestFamily(toolBusy, now);
     }
   } else if (toolBusy.length === 1) {

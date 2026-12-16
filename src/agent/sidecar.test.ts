@@ -167,6 +167,48 @@ describe("mergeLiveSidecars", () => {
     assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), false);
   });
 
+  it("does not merge two unrelated long-lived chats that overlap briefly", () => {
+    const chatA = side({
+      conversationId: "chat-a",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 3_600_000,
+      updatedAt: now - 50,
+      operations: [
+        op({
+          id: "chat-a:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 50,
+        }),
+      ],
+    });
+    const chatB = side({
+      conversationId: "chat-b",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 2_700_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "chat-b:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([chatA, chatB], now);
+    assert.ok(merged);
+    assert.equal(
+      merged.operations.length,
+      1,
+      `unrelated chats must not form a false party, got ${merged.operations.map((o) => o.id).join(",")}`,
+    );
+  });
+
   it("THE BUG: unlinked Task workers (null parent) must combine for party size", () => {
     // Live sidecars from Discord multi-agent test: Cursor never stamped
     // parentConversationId on workers — each was its own family and merge

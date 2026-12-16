@@ -10,6 +10,7 @@ import {
   RUNNING_TOOL_STALE_MS,
   SUBAGENT_STALE_MS,
   TAB_STALE_MS,
+  THINKING_STALE_MS,
   type AgentSidecar,
 } from "./sidecar.js";
 import type { AgentOperation } from "./types.js";
@@ -164,17 +165,68 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged);
     assert.equal(merged.conversationId, "peer");
     assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), false);
-    // Two unlinked real-tool chats never combine.
-    const bothBusy = mergeLiveSidecars(
-      [
-        { ...parent, operations: [op({ id: "parent:main" })], updatedAt: now - 1 },
-        peer,
+  });
+
+  it("THE BUG: unlinked Task workers (null parent) must combine for party size", () => {
+    // Live sidecars from Discord multi-agent test: Cursor never stamped
+    // parentConversationId on workers — each was its own family and merge
+    // picked one → always "1 op".
+    const workerA = side({
+      conversationId: "ba41689b",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 5_000,
+      updatedAt: now - 100,
+      operations: [
+        op({
+          id: "ba41689b:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now - 100,
+        }),
       ],
-      now,
+    });
+    const workerB = side({
+      conversationId: "41b3c606",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 4_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "41b3c606:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now,
+        }),
+      ],
+    });
+    const parentChat = side({
+      conversationId: "dd5dad0f",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 60_000,
+      updatedAt: now - 50,
+      operations: [
+        op({
+          id: "dd5dad0f:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 50,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([parentChat, workerA, workerB], now);
+    assert.ok(merged);
+    assert.ok(
+      merged.operations.length >= 2,
+      `expected >=2 ops for parallel workers, got ${merged.operations.length}: ${merged.operations.map((o) => o.id).join(",")}`,
     );
-    assert.ok(bothBusy);
-    assert.equal(bothBusy.conversationId, "peer");
-    assert.equal(bothBusy.operations.some((o) => o.id === "parent:main"), false);
+    assert.ok(merged.operations.some((o) => o.id === "ba41689b:main"));
+    assert.ok(merged.operations.some((o) => o.id === "41b3c606:main"));
   });
 
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {
@@ -247,9 +299,11 @@ describe("mergeLiveSidecars", () => {
     assert.ok(vsEmpty.operations.some((o) => o.id === "workers:sub:read"));
     assert.equal(vsEmpty.operations.some((o) => o.tool === "Task"), false);
 
+    // Concurrent unlinked tool-busy roots cluster (same as Task workers).
     const vsPeer = mergeLiveSidecars([workers, peer], now);
     assert.ok(vsPeer);
-    assert.equal(vsPeer.conversationId, "peer");
+    assert.ok(vsPeer.operations.some((o) => o.id === "peer:main"));
+    assert.ok(vsPeer.operations.some((o) => o.id === "workers:sub:shell"));
   });
 
   it("drops leftover Task placeholders when idle thinking remains", () => {
@@ -301,7 +355,34 @@ describe("mergeLiveSidecars", () => {
     assert.equal(merged.operations[0]?.id, "parent:think");
   });
 
-  it("keeps Task-only ops so delegating stays visible before workers emit tools", () => {
+  it("keeps Task-only ops in a single family before workers emit tools", () => {
+    const parent = side({
+      conversationId: "parent",
+      startedAt: now - 5_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "parent:main",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          category: "task",
+        }),
+        op({
+          id: "parent:sub:w1",
+          kind: "subagent",
+          tool: "Task",
+          category: "task",
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([parent], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "parent");
+    assert.ok(merged.operations.some((o) => o.id === "parent:main"));
+    assert.ok(merged.operations.some((o) => o.tool === "Task"));
+  });
+
+  it("prefers thinking over a fresher Task-only peer family", () => {
     const parent = side({
       conversationId: "parent",
       startedAt: now - 5_000,
@@ -337,9 +418,8 @@ describe("mergeLiveSidecars", () => {
     });
     const merged = mergeLiveSidecars([parent, thinkingPeer], now);
     assert.ok(merged);
-    assert.equal(merged.conversationId, "parent");
-    assert.ok(merged.operations.some((o) => o.id === "parent:main"));
-    assert.ok(merged.operations.some((o) => o.tool === "Task"));
+    assert.equal(merged.conversationId, "peer");
+    assert.equal(merged.operations[0]?.phase, "thinking");
   });
 
   it("keeps worker thinking when a Task-only parent has none", () => {
@@ -720,6 +800,34 @@ describe("reapStaleSubagents", () => {
     assert.equal(kept.length, 1);
     assert.equal(kept[0]?.id, "w");
   });
+
+  it("keeps mid-turn thinking past 30s (long generations)", () => {
+    const ops = [
+      op({
+        id: "c1:main",
+        tool: null,
+        verb: "thinking",
+        phase: "thinking",
+        category: "thinking",
+        since: now - 60_000,
+      }),
+    ];
+    assert.equal(reapStaleSubagents(ops, now).length, 1);
+  });
+
+  it("drops abandoned thinking after THINKING_STALE_MS", () => {
+    const ops = [
+      op({
+        id: "c1:main",
+        tool: null,
+        verb: "thinking",
+        phase: "thinking",
+        category: "thinking",
+        since: now - THINKING_STALE_MS - 1,
+      }),
+    ];
+    assert.equal(reapStaleSubagents(ops, now).length, 0);
+  });
 });
 
 describe("isAgentSidecarLive", () => {
@@ -743,6 +851,23 @@ describe("isAgentSidecarLive", () => {
       operations: [op({ since: now - 10_000 })],
     });
     assert.equal(isAgentSidecarLive(live, now), true);
+  });
+
+  it("keeps mid-turn thinking even when updatedAt is past AGENT_HOOK_IDLE_MS", () => {
+    const thinking = side({
+      updatedAt: now - AGENT_HOOK_IDLE_MS - 1,
+      operations: [
+        op({
+          id: "c1:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+          since: now - 60_000,
+        }),
+      ],
+    });
+    assert.equal(isAgentSidecarLive(thinking, now), true);
   });
 });
 
@@ -771,7 +896,7 @@ describe("filterAgentSidecarsForWorkspace", () => {
     assert.equal(kept.some((s) => s.conversationId === "other"), false);
   });
 
-  it("keeps null-cwd missing-parent workers so sibling families can merge", () => {
+  it("drops orphan null-cwd workers with no in-folder sibling (no cross-project leak)", () => {
     const w1 = side({
       conversationId: "w1",
       parentConversationId: "gone",
@@ -791,10 +916,25 @@ describe("filterAgentSidecarsForWorkspace", () => {
       operations: [op({ id: "foreign:main" })],
     });
     const kept = filterAgentSidecarsForWorkspace([w1, w2, foreign], "/w/app");
+    assert.equal(kept.length, 0);
+  });
+
+  it("keeps null-cwd missing-parent workers when a sibling has in-folder cwd", () => {
+    const local = side({
+      conversationId: "local",
+      parentConversationId: "gone",
+      cwd: "/w/app",
+      operations: [op({ id: "local:main" })],
+    });
+    const orphan = side({
+      conversationId: "orphan",
+      parentConversationId: "gone",
+      cwd: null,
+      operations: [op({ id: "orphan:main" })],
+    });
+    const kept = filterAgentSidecarsForWorkspace([local, orphan], "/w/app");
     assert.equal(kept.length, 2);
-    assert.ok(kept.some((s) => s.conversationId === "w1"));
-    assert.ok(kept.some((s) => s.conversationId === "w2"));
-    assert.equal(kept.some((s) => s.conversationId === "foreign"), false);
+    assert.ok(kept.some((s) => s.conversationId === "orphan"));
   });
 
   it("returns no sidecars when no workspace folder is open", () => {

@@ -96,20 +96,52 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
 }
 
 /**
+ * Unlinked Task workers that omit parent_conversation_id still share a spawn
+ * window — cluster tool-busy singleton families within this skew for party size.
+ */
+export const PARALLEL_CLUSTER_MS = 3_000;
+
+function pickBestFamily(
+  families: readonly (readonly AgentSidecar[])[],
+  now: number,
+): AgentSidecar[] {
+  let best: AgentSidecar[] = [];
+  let bestScore = -1;
+  let bestPresence = -1;
+  for (const family of families) {
+    const presence = familyPresence(family, now);
+    const score = Math.max(...family.map((s) => s.updatedAt));
+    const primaryId = family.map((s) => s.conversationId).sort()[0] ?? "";
+    const bestPrimaryId = best.map((s) => s.conversationId).sort()[0] ?? "";
+    if (
+      presence > bestPresence ||
+      (presence === bestPresence && score > bestScore) ||
+      (presence === bestPresence && score === bestScore && family.length > best.length) ||
+      (presence === bestPresence &&
+        score === bestScore &&
+        family.length === best.length &&
+        primaryId < bestPrimaryId)
+    ) {
+      bestPresence = presence;
+      bestScore = score;
+      best = [...family];
+    }
+  }
+  return best;
+}
+
+/**
  * Presence rank for family selection: 2 = running/worker tools, 1 = thinking,
- * 0 = empty. Thinking must beat a fresher empty sessionStart so stop→thinking
- * is not blanked when another chat opens.
+ * 0 = empty / Tab / Task placeholders. Thinking must beat a fresher empty or
+ * Task-only sessionStart so mid-turn work is not blanked by "delegating…".
  */
 function familyPresence(family: readonly AgentSidecar[], now: number): number {
   let rank = 0;
   for (const s of family) {
     for (const o of reapStaleSubagents(s.operations, now)) {
-      // Tab is not Agent work — rank 0 so it never displaces thinking/tools.
-      if (o.category === "tab") continue;
-      // Task placeholders share thinking's tier; real tools (incl. kind:subagent Shell) are 2.
-      if (isTaskPlaceholder(o)) {
-        rank = Math.max(rank, 1);
-      } else if (o.phase === "running" || (o.tool != null && o.phase !== "thinking")) {
+      // Tab / Task placeholders are not Agent work — never displace thinking/tools.
+      if (o.category === "tab" || isTaskPlaceholder(o)) continue;
+      if (o.phase === "running" || (o.tool != null && o.phase !== "thinking")) {
         rank = Math.max(rank, 2);
       } else if (o.phase === "thinking" || o.category === "thinking") {
         rank = Math.max(rank, 1);
@@ -140,7 +172,12 @@ function familyKey(s: AgentSidecar, byId: Map<string, AgentSidecar>): string {
 /**
  * Worker tool hooks use a new conversation_id while subagentStart/Stop keep the
  * parent id. Merge via explicit parent links (transitive), including siblings
- * whose parent sidecar is gone. Never guess same-cwd orphans.
+ * whose parent sidecar is gone.
+ *
+ * Cursor Task / Composer workers often omit parent_conversation_id entirely —
+ * each worker is its own family. Picking a single winner made Discord always
+ * show "1 op". When multiple families have real tool work, combine them.
+ *
  * Prefer running work, then thinking, over a fresher empty sessionStart.
  * Drop Task placeholders when real child/worker tools exist; keep kind:subagent Shell/Read.
  */
@@ -156,27 +193,31 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     else groups.set(key, [s]);
   }
 
+  const families = [...groups.values()];
+  const toolBusy = families.filter((f) => familyPresence(f, now) >= 2);
   let best: AgentSidecar[] = [];
-  let bestScore = -1;
-  let bestPresence = -1;
-  for (const family of groups.values()) {
-    const presence = familyPresence(family, now);
-    const score = Math.max(...family.map((s) => s.updatedAt));
-    const primaryId = family.map((s) => s.conversationId).sort()[0] ?? "";
-    const bestPrimaryId = best.map((s) => s.conversationId).sort()[0] ?? "";
-    if (
-      presence > bestPresence ||
-      (presence === bestPresence && score > bestScore) ||
-      (presence === bestPresence && score === bestScore && family.length > best.length) ||
-      (presence === bestPresence &&
-        score === bestScore &&
-        family.length === best.length &&
-        primaryId < bestPrimaryId)
-    ) {
-      bestPresence = presence;
-      bestScore = score;
-      best = family;
+
+  if (toolBusy.length > 1) {
+    // Explicit parent↔worker graphs stay one family — don't absorb a random
+    // other chat that also has a tool running in this workspace.
+    const linked = toolBusy.filter((f) => f.length > 1);
+    if (linked.length > 0) {
+      best = pickBestFamily(linked, now);
+    } else {
+      // Cursor Task workers omit parent_conversation_id — each is a singleton
+      // family. Cluster ones that are live together so party size works.
+      const freshest = Math.max(
+        ...toolBusy.map((f) => Math.max(...f.map((s) => s.updatedAt))),
+      );
+      const cluster = toolBusy.filter(
+        (f) => freshest - Math.max(...f.map((s) => s.updatedAt)) <= PARALLEL_CLUSTER_MS,
+      );
+      best = cluster.length > 1 ? cluster.flat() : pickBestFamily(toolBusy, now);
     }
+  } else if (toolBusy.length === 1) {
+    best = toolBusy[0]!;
+  } else {
+    best = pickBestFamily(families, now);
   }
   if (best.length === 0) return null;
 
@@ -279,8 +320,12 @@ export const RUNNING_TOOL_STALE_MS = 90_000;
 export const RUNNING_READ_STALE_MS = 25_000;
 /** Shells can legitimately run for a long time without further hooks. */
 export const RUNNING_SHELL_STALE_MS = 30 * 60 * 1000;
-/** Legacy stop→thinking placeholders — do not hold the card. */
-export const THINKING_STALE_MS = 30_000;
+/**
+ * Mid-turn thinking/responding (postToolUse / afterAgent*). `stop` clears
+ * between turns, so this only bounds abandoned sidecars — keep it long enough
+ * for a long generation (30s was dropping mid-response to editing).
+ */
+export const THINKING_STALE_MS = 10 * 60 * 1000;
 
 function runningStaleLimitMs(op: AgentOperation): number {
   if (op.category === "shell" || op.tool === "Shell" || op.tool === "Bash") {
@@ -350,11 +395,19 @@ export function filterAgentSidecarsForWorkspace(
       if (rooted.has(pid)) return true;
       const parent = byId.get(pid);
       if (!parent) {
-        // Parent file gone / not live. Keep in-folder cwd. Keep null-cwd workers so
-        // missing-parent sibling families can still merge (scan filters before merge).
-        // Foreign cwd → drop.
+        // Parent file gone / not live. Keep in-folder cwd. Null-cwd orphans only
+        // if a sibling with in-folder cwd shares the same missing parent — never
+        // adopt every project's null-cwd workers into this workspace.
         if (belongsTo(s.cwd, folder)) return true;
-        return !s.cwd;
+        if (!s.cwd && s.parentConversationId) {
+          return sidecars.some(
+            (o) =>
+              o.conversationId !== s.conversationId &&
+              o.parentConversationId === s.parentConversationId &&
+              belongsTo(o.cwd, folder),
+          );
+        }
+        return false;
       }
       if (belongsTo(parent.cwd, folder)) return true;
       pid = parent.parentConversationId;
@@ -391,7 +444,13 @@ export function isAgentSidecarLive(sidecar: AgentSidecar, now: number): boolean 
   const ops = reapStaleSubagents(sidecar.operations, now);
   const hasRunning = ops.some((o) => o.phase === "running");
   if (hasRunning) return true;
-  // Thinking-only / empty after reap: require recent hook activity.
+  // Mid-turn thinking/responding is active work — do not idle-reap the sidecar
+  // while those ops still survive THINKING_STALE_MS.
+  const hasThinking = ops.some(
+    (o) => o.phase === "thinking" || o.category === "thinking",
+  );
+  if (hasThinking) return true;
+  // Empty after reap: require recent hook activity.
   if (now - sidecar.updatedAt > AGENT_HOOK_IDLE_MS) return false;
   return true;
 }

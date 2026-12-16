@@ -30,7 +30,7 @@ Priority (default): `claudeCode` → `cursorAi` → `editing` → `idle`.
 ## Parallel ops
 
 `cursorAgentLive.operations[]` holds main + subagent work. `focusOperation` rotates
-which op headlines the card on the Discord rate-limit cadence; `party.size` encodes
+which op headlines the card about every 5s among parallel high-impact peers; `party.size` encodes
 concurrency when more than one op is visible.
 
 ## CLI testing

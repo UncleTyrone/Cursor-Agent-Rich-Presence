@@ -312,14 +312,14 @@ describe("mergeLiveSidecars", () => {
       conversationId: "a",
       startedAt: now - 3000,
       updatedAt: now - 200,
-      operations: [op({ id: "a:main", tool: "Task", category: "task" })],
+      operations: [op({ id: "a:main", tool: "Read", category: "read" })],
     });
     const b = side({
       conversationId: "b",
       parentConversationId: "a",
       startedAt: now - 2000,
       updatedAt: now - 100,
-      operations: [op({ id: "b:main", tool: "Task", category: "task" })],
+      operations: [op({ id: "b:main", tool: "Read", category: "read" })],
     });
     const c = side({
       conversationId: "c",

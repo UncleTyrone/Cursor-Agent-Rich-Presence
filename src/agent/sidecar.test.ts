@@ -695,18 +695,18 @@ describe("filterAgentSidecarsForWorkspace", () => {
     assert.equal(kept.some((s) => s.conversationId === "other"), false);
   });
 
-  it("keeps null-cwd workers when the parent sidecar is missing", () => {
-    const w1 = side({
-      conversationId: "w1",
+  it("keeps null-cwd orphans only when a sibling anchors the missing parent", () => {
+    const anchored = side({
+      conversationId: "anchored",
       parentConversationId: "gone",
-      cwd: null,
-      operations: [op({ id: "w1:main" })],
+      cwd: "/w/app/src",
+      operations: [op({ id: "anchored:main" })],
     });
-    const w2 = side({
-      conversationId: "w2",
+    const nullCwd = side({
+      conversationId: "null-cwd",
       parentConversationId: "gone",
       cwd: null,
-      operations: [op({ id: "w2:main" })],
+      operations: [op({ id: "null:main" })],
     });
     const foreign = side({
       conversationId: "foreign",
@@ -714,10 +714,30 @@ describe("filterAgentSidecarsForWorkspace", () => {
       cwd: "/elsewhere",
       operations: [op({ id: "foreign:main" })],
     });
-    const kept = filterAgentSidecarsForWorkspace([w1, w2, foreign], "/w/app");
+    const otherFamily = side({
+      conversationId: "other",
+      parentConversationId: "other-parent",
+      cwd: null,
+      operations: [op({ id: "other:main" })],
+    });
+    const kept = filterAgentSidecarsForWorkspace(
+      [anchored, nullCwd, foreign, otherFamily],
+      "/w/app",
+    );
     assert.equal(kept.length, 2);
-    assert.ok(kept.some((s) => s.conversationId === "w1"));
-    assert.ok(kept.some((s) => s.conversationId === "w2"));
+    assert.ok(kept.some((s) => s.conversationId === "anchored"));
+    assert.ok(kept.some((s) => s.conversationId === "null-cwd"));
     assert.equal(kept.some((s) => s.conversationId === "foreign"), false);
+    assert.equal(kept.some((s) => s.conversationId === "other"), false);
+  });
+
+  it("does not adopt lone null-cwd orphans into every workspace", () => {
+    const orphan = side({
+      conversationId: "orphan",
+      parentConversationId: "gone",
+      cwd: null,
+      operations: [op({ id: "orphan:main" })],
+    });
+    assert.equal(filterAgentSidecarsForWorkspace([orphan], "/w/app").length, 0);
   });
 });

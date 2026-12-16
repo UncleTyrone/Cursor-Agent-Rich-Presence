@@ -307,7 +307,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.phase, "running");
   });
 
-  it("postToolUseFailure with unsanitizable subagent_id clears :main", () => {
+  it("postToolUseFailure without usable subagent_id clears :main only", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -332,19 +332,20 @@ describe("applyHookEvent", () => {
       3,
     );
     assert.ok(state && state !== "delete");
-    // Control-only id is not worker-shaped after sanitize — clear :main, keep Task row.
+    // is_parallel_worker / junk id must not retire a live subagent placeholder.
     state = applyHookEvent(
       state,
       {
         ...base,
         hook_event_name: "postToolUseFailure",
+        is_parallel_worker: true,
         subagent_id: "\n\n",
       },
       4,
     );
     assert.ok(state && state !== "delete");
     assert.equal(state.operations.some((o) => o.id === "c1:main"), false);
-    assert.ok(state.operations.some((o) => o.kind === "subagent"));
+    assert.ok(state.operations.some((o) => o.id === "c1:sub:s1"));
   });
 
   it("subagentStop without subagent_id retires a worker but keeps :main", () => {

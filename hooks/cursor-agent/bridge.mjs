@@ -235,24 +235,14 @@ function applyPayloadLocked(payload, conversationId, event) {
   }
 
   if (event === "postToolUseFailure") {
-    // Explicit worker id → drop that row. Otherwise only retire a subagent when
-    // the payload is worker-shaped; a bare parent tool failure must clear :main
-    // even if Task placeholders are still present.
+    // Explicit sanitized worker id → drop that row. Ops without a usable
+    // subagent_id are written as kind:main (incl. is_parallel_worker), so clear
+    // :main — never guess which kind:subagent placeholder to retire.
     const sub = subagentOpId(conversationId, payload);
     if (sub) {
       return write(conversationId, {
         ...base,
         operations: base.operations.filter((o) => o.id !== sub),
-      });
-    }
-    const workerShaped =
-      !!payload.is_parallel_worker ||
-      !!str(payload.subagent_type) ||
-      sanitizeSubagentId(payload.subagent_id) !== null;
-    if (workerShaped && base.operations.some((o) => o.kind === "subagent")) {
-      return write(conversationId, {
-        ...base,
-        operations: removeOneSubagent(base.operations, payload),
       });
     }
     const id = `${conversationId}:main`;

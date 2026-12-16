@@ -11,9 +11,31 @@
         ]
       }
     ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bridge.mjs\" hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/bridge.mjs\" hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
-        "matcher": "Edit|Write|StrReplace|Bash|Shell|Read|Task|WebFetch|WebSearch|Grep|Glob|NotebookEdit|TodoWrite|AskUserQuestion|Skill",
+        "matcher": "Edit|Write|StrReplace|Bash|Shell|Read|Task|Agent|WebFetch|WebSearch|Grep|Glob|NotebookEdit|TodoWrite|AskUserQuestion|Skill",
         "hooks": [
           {
             "type": "command",
@@ -25,7 +47,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write|StrReplace|Bash|Shell|Read|Task|WebFetch|WebSearch|Grep|Glob|NotebookEdit|TodoWrite|AskUserQuestion|Skill",
+        "matcher": "Edit|Write|StrReplace|Bash|Shell|Read|Task|Agent|WebFetch|WebSearch|Grep|Glob|NotebookEdit|TodoWrite|AskUserQuestion|Skill",
         "hooks": [
           {
             "type": "command",
@@ -37,7 +59,7 @@
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "Edit|Write|StrReplace|Bash|Shell|Read|Task|WebFetch|WebSearch|Grep|Glob|NotebookEdit|TodoWrite|AskUserQuestion|Skill",
+        "matcher": "Edit|Write|StrReplace|Bash|Shell|Read|Task|Agent|WebFetch|WebSearch|Grep|Glob|NotebookEdit|TodoWrite|AskUserQuestion|Skill",
         "hooks": [
           {
             "type": "command",

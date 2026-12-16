@@ -15,6 +15,15 @@ import type { ClaudeConcurrentActivity, ClaudeLiveState } from "../state.js";
 /** Null-cwd Task agents must update near a busy rooted sibling — not IDE_STALE alone. */
 export const CLAUDE_ORPHAN_CLUSTER_MS = 15_000;
 
+export interface ClaudeSidecarOperation {
+  readonly id: string;
+  readonly kind?: "agent" | "tool";
+  readonly tool: string | null;
+  readonly verb: string;
+  readonly target: string | null;
+  readonly since: number;
+}
+
 export interface ClaudeSidecarLike {
   readonly version: number;
   readonly sessionId: string;
@@ -32,6 +41,11 @@ export interface ClaudeSidecarLike {
     since: number;
   } | null;
   readonly tokens: { input: number; output: number; usedPercentage: number } | null;
+  /**
+   * Per-agent / per-tool_use rows from the bridge. Parallel Task agents share
+   * one session file — without this, Discord always saw a single activity.
+   */
+  readonly operations?: Readonly<Record<string, ClaudeSidecarOperation>>;
 }
 
 export function isClaudeActivityBusy(
@@ -128,6 +142,42 @@ function metaFromPool(
   };
 }
 
+function isOpBusy(op: { tool: string | null; verb: string }): boolean {
+  return isClaudeActivityBusy(op);
+}
+
+/** Expand one sidecar into Discord concurrent rows (multi-op or legacy single activity). */
+export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentActivity[] {
+  const raw = s.operations;
+  if (raw && typeof raw === "object") {
+    const list = Object.values(raw).filter(
+      (o): o is ClaudeSidecarOperation => !!o && typeof o.id === "string" && typeof o.verb === "string",
+    );
+    const agents = list.filter((o) => o.kind === "agent");
+    const party = (agents.length > 0 ? agents : list).filter(isOpBusy);
+    if (party.length > 0) {
+      return party.map((o) => ({
+        sessionId: `${s.sessionId}:${o.id}`,
+        tool: o.tool,
+        verb: o.verb,
+        target: o.target,
+        since: o.since || s.updatedAt,
+      }));
+    }
+  }
+  if (!isClaudeActivityBusy(s.activity)) return [];
+  const a = s.activity!;
+  return [
+    {
+      sessionId: s.sessionId,
+      tool: a.tool,
+      verb: a.verb,
+      target: a.target,
+      since: a.since || s.updatedAt,
+    },
+  ];
+}
+
 /** Merge all busy Claude sessions into one live state for Discord party/ops. */
 export function mergeClaudeLive(
   sidecars: readonly ClaudeSidecarLike[],
@@ -139,22 +189,14 @@ export function mergeClaudeLive(
   const pool = filterClaudeSidecarsForWorkspace(sidecars, folder, locks, now, staleMs);
   if (pool.length === 0) return null;
 
-  const busy = pool.filter((s) => isClaudeActivityBusy(s.activity));
-  if (busy.length === 0 && pool.every((s) => !s.activity)) {
+  const concurrent: ClaudeConcurrentActivity[] = pool.flatMap(concurrentFromSidecar);
+  if (
+    concurrent.length === 0 &&
+    pool.every((s) => !s.activity && (!s.operations || Object.keys(s.operations).length === 0))
+  ) {
     // Idle rooted only — still surface the session so Stop→editing can clear later,
     // but with empty concurrent so isClaudeBusy does not stick on IDE_STALE alone.
   }
-
-  const concurrent: ClaudeConcurrentActivity[] = busy.map((s) => {
-    const a = s.activity!;
-    return {
-      sessionId: s.sessionId,
-      tool: a.tool,
-      verb: a.verb,
-      target: a.target,
-      since: a.since || s.updatedAt,
-    };
-  });
 
   // Focused activity = freshest busy (rotation applied in format via focusOperation).
   const focused = concurrent.length > 0

@@ -1,10 +1,13 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
+  applyOperationPatch,
   fromHook,
   fromStatusLine,
   isIdeEntrypoint,
   matchIdeLock,
+  operationId,
+  partyOperations,
   pathBelongsTo,
   resolveHookIdentity,
   shouldRefreshCopy,
@@ -28,17 +31,57 @@ describe("activity lifecycle", () => {
       hook_event_name: "PreToolUse",
       tool_name: "Edit",
       tool_input: { file_path: "/w/src/build.ts" },
+      tool_use_id: "toolu_edit",
     });
     assert.deepEqual(
       { tool: out.activity.tool, verb: out.activity.verb, target: out.activity.target },
       { tool: "Edit", verb: "editing", target: "build.ts" },
     );
+    assert.equal(out.operationPatch.upsert.id, "toolu_edit");
+  });
+
+  it("THE BUG: three parallel Task tool_use_ids stay as three party rows", () => {
+    let ops = {};
+    for (const id of ["toolu_w", "toolu_s", "toolu_sh"]) {
+      const frag = fromHook({
+        ...base,
+        hook_event_name: "PreToolUse",
+        tool_name: "Task",
+        tool_input: { subagent_type: "general-purpose" },
+        tool_use_id: id,
+      });
+      ops = applyOperationPatch(ops, frag.operationPatch);
+    }
+    assert.equal(partyOperations(ops).length, 3);
+  });
+
+  it("keys subagent tools by agent_id so they do not clobber the parent", () => {
+    assert.equal(
+      operationId({ agent_id: "agent_1", tool_use_id: "toolu_x" }),
+      "agent_1",
+    );
+    const frag = fromHook({
+      ...base,
+      hook_event_name: "PreToolUse",
+      agent_id: "agent_1",
+      tool_name: "Write",
+      tool_input: { file_path: "/w/a.ts" },
+      tool_use_id: "toolu_x",
+    });
+    assert.equal(frag.operationPatch.upsert.kind, "agent");
+    assert.equal(frag.operationPatch.upsert.id, "agent_1");
   });
 
   it("switches to thinking when a tool finishes", () => {
-    const out = fromHook({ ...base, hook_event_name: "PostToolUse", tool_name: "Edit" });
+    const out = fromHook({
+      ...base,
+      hook_event_name: "PostToolUse",
+      tool_name: "Edit",
+      tool_use_id: "toolu_edit",
+    });
     assert.equal(out.activity.tool, null);
     assert.equal(out.activity.verb, "thinking");
+    assert.deepEqual(out.operationPatch, { remove: "toolu_edit" });
   });
 
   it("switches to thinking when a tool fails either", () => {

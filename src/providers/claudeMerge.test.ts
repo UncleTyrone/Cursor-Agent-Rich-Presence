@@ -256,6 +256,115 @@ describe("mergeClaudeLive", () => {
     assert.equal(live.concurrent[0]?.sessionId, "project-a");
   });
 
+  it("THE BUG: one session file with 3 Task operations must report 3 agents", () => {
+    // Live disk during Phase C: only the parent IDE sidecar updated. Three Task
+    // agents shared session_id and overwrote a single activity → Discord "1 agent".
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      updatedAt: now,
+      activity: {
+        tool: "Bash",
+        verb: "running a command",
+        target: "sleep",
+        since: now,
+      },
+      operations: {
+        toolu_writer: {
+          id: "toolu_writer",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 3_000,
+        },
+        toolu_searcher: {
+          id: "toolu_searcher",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 2_000,
+        },
+        toolu_shell: {
+          id: "toolu_shell",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 1_000,
+        },
+        toolu_sleep: {
+          id: "toolu_sleep",
+          kind: "tool",
+          tool: "Bash",
+          verb: "running a command",
+          target: "sleep",
+          since: now,
+        },
+      },
+    });
+    const live = mergeClaudeLive([parent], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 4);
+  });
+
+  it("prefers agent_id rows over parent Task placeholders once subagents hook", () => {
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      updatedAt: now,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "agent1-a.ts",
+        since: now,
+      },
+      operations: {
+        toolu_task1: {
+          id: "toolu_task1",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: null,
+          since: now - 5_000,
+        },
+        agent_writer: {
+          id: "agent_writer",
+          kind: "agent",
+          tool: "Write",
+          verb: "writing",
+          target: "agent1-a.ts",
+          since: now,
+        },
+        agent_searcher: {
+          id: "agent_searcher",
+          kind: "agent",
+          tool: "Grep",
+          verb: "searching",
+          target: null,
+          since: now - 500,
+        },
+        agent_shell: {
+          id: "agent_shell",
+          kind: "agent",
+          tool: "Bash",
+          verb: "running a command",
+          target: "sleep",
+          since: now - 200,
+        },
+      },
+    });
+    const live = mergeClaudeLive([parent], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.concurrent.length, 3);
+    assert.ok(live.concurrent.every((a) => a.sessionId.includes("agent_")));
+  });
+
   it("IDE party must not adopt orphans when another project is also busy", () => {
     const here = side({
       sessionId: "here",

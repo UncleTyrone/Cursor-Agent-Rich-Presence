@@ -48,6 +48,7 @@ const VERBS = {
   Bash: "running a command",
   Shell: "running a command",
   Task: "delegating to a subagent",
+  Agent: "delegating to a subagent",
   WebFetch: "reading the web",
   WebSearch: "searching the web",
   Grep: "searching",
@@ -71,6 +72,9 @@ export {
   resolveHookIdentity,
   matchIdeLock,
   pathBelongsTo,
+  applyOperationPatch,
+  operationId,
+  partyOperations,
 };
 
 function main() {
@@ -117,6 +121,46 @@ function readStdin() {
 
 // --- payload → sidecar fragment -------------------------------------------
 
+/**
+ * Parallel Claude Task agents share the parent `session_id` and used to
+ * overwrite a single `activity` field — Discord always saw "1 agent". Track
+ * one row per `agent_id` (subagent) or `tool_use_id` (in-flight parent tool,
+ * including each Task) in `operations`.
+ */
+function operationId(payload) {
+  return str(payload.agent_id) ?? str(payload.tool_use_id) ?? "main";
+}
+
+function operationKind(payload) {
+  return str(payload.agent_id) ? "agent" : "tool";
+}
+
+/** Prefer real subagent rows; otherwise count in-flight parent tool_use_ids. */
+function partyOperations(operations) {
+  if (!operations || typeof operations !== "object") return [];
+  const list = Object.values(operations);
+  const agents = list.filter((o) => o && o.kind === "agent");
+  return agents.length > 0 ? agents : list.filter(Boolean);
+}
+
+function applyOperationPatch(operations, patch) {
+  if (!patch) return operations && typeof operations === "object" ? { ...operations } : {};
+  if (patch.clear) return {};
+  const next = operations && typeof operations === "object" ? { ...operations } : {};
+  if (patch.remove) delete next[patch.remove];
+  if (patch.upsert && patch.upsert.id) {
+    next[patch.upsert.id] = {
+      id: patch.upsert.id,
+      kind: patch.upsert.kind ?? "tool",
+      tool: patch.upsert.tool ?? null,
+      verb: patch.upsert.verb ?? "working",
+      target: patch.upsert.target ?? null,
+      since: patch.upsert.since ?? Date.now(),
+    };
+  }
+  return next;
+}
+
 function fromHook(payload) {
   const event = payload.hook_event_name;
   const identity = resolveHookIdentity({
@@ -137,35 +181,102 @@ function fromHook(payload) {
   };
 
   if (event === "SessionStart") {
-    return { ...base, startedAt: Date.now(), model: str(payload.model), activity: null };
+    return {
+      ...base,
+      startedAt: Date.now(),
+      model: str(payload.model),
+      activity: null,
+      operationPatch: { clear: true },
+    };
+  }
+
+  if (event === "SubagentStart") {
+    const id = str(payload.agent_id);
+    if (!id) return base;
+    const since = Date.now();
+    return {
+      ...base,
+      activity: {
+        tool: null,
+        verb: "thinking",
+        target: redactIfSecret(str(payload.agent_type)),
+        since,
+      },
+      operationPatch: {
+        upsert: {
+          id,
+          kind: "agent",
+          tool: null,
+          verb: "thinking",
+          target: redactIfSecret(str(payload.agent_type)),
+          since,
+        },
+      },
+    };
+  }
+
+  if (event === "SubagentStop") {
+    const id = str(payload.agent_id);
+    return {
+      ...base,
+      operationPatch: id ? { remove: id } : undefined,
+    };
   }
 
   // Tool finished → mid-turn thinking. Claude has no afterAgentResponse hook;
   // Stop is the only turn-end signal, so we never emit "responding" here.
   // Discord coalesce latches the prior Write so short tools still hit the card.
   if (event === "PostToolUse" || event === "PostToolUseFailure") {
+    const since = Date.now();
+    const id = operationId(payload);
+    const agent = operationKind(payload) === "agent";
     return {
       ...base,
-      activity: { tool: null, verb: "thinking", target: null, since: Date.now() },
+      activity: { tool: null, verb: "thinking", target: null, since },
+      // Subagents stay in the party until SubagentStop; parent tool_use_ids drop.
+      operationPatch: agent
+        ? {
+            upsert: {
+              id,
+              kind: "agent",
+              tool: null,
+              verb: "thinking",
+              target: null,
+              since,
+            },
+          }
+        : { remove: id },
     };
   }
 
   // Turn ended → waiting for the user. Clear so presence can fall to editing.
   // (Cursor maps afterAgentResponse → responding; Claude Stop → idle null.)
   if (event === "Stop") {
-    return { ...base, activity: null };
+    return { ...base, activity: null, operationPatch: { clear: true } };
   }
 
   if (event === "PreToolUse") {
     const tool = str(payload.tool_name);
     if (!tool) return base;
+    const since = Date.now();
+    const activity = {
+      tool,
+      verb: VERBS[tool] ?? "working",
+      target: targetOf(payload.tool_input, tool),
+      since,
+    };
     return {
       ...base,
-      activity: {
-        tool,
-        verb: VERBS[tool] ?? "working",
-        target: targetOf(payload.tool_input, tool),
-        since: Date.now(),
+      activity,
+      operationPatch: {
+        upsert: {
+          id: operationId(payload),
+          kind: operationKind(payload),
+          tool: activity.tool,
+          verb: activity.verb,
+          target: activity.target,
+          since,
+        },
       },
     };
   }
@@ -377,11 +488,18 @@ function merge(sessionId, fragment) {
     activity: null,
     tokens: null,
     durationMs: null,
+    operations: {},
   };
 
+  const { operationPatch, ...fields } = fragment;
   const next = { ...previous };
-  for (const [key, value] of Object.entries(fragment)) {
+  for (const [key, value] of Object.entries(fields)) {
     if (value !== undefined) next[key] = value;
+  }
+  if (operationPatch !== undefined) {
+    next.operations = applyOperationPatch(previous.operations, operationPatch);
+  } else if (!next.operations || typeof next.operations !== "object") {
+    next.operations = {};
   }
   next.version = SIDECAR_VERSION;
   next.sessionId = sessionId;

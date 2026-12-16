@@ -38,6 +38,8 @@ export class Leadership implements vscode.Disposable {
   private leader = false;
   private timer: NodeJS.Timeout | undefined;
   private disposed = false;
+  /** True during release()'s successor wait — tick must not reclaim our lock. */
+  private releasing = false;
 
   private readonly emitter = new vscode.EventEmitter<boolean>();
   private readonly disposables: vscode.Disposable[] = [];
@@ -59,7 +61,7 @@ export class Leadership implements vscode.Disposable {
   }
 
   private tick(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.releasing) return;
 
     const current = this.read();
     const focused = vscode.window.state.focused;
@@ -146,6 +148,14 @@ export class Leadership implements vscode.Disposable {
   async release(): Promise<boolean> {
     if (!this.leader) return true;
 
+    // Stop poll/focus ticks before unlinking — otherwise tick() sees an empty
+    // lock, reclaim via canClaim, and we mistake ourselves for a successor.
+    this.releasing = true;
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+
     try {
       const current = this.read();
       if (current?.windowId === this.windowId) fs.unlinkSync(this.file);
@@ -156,7 +166,11 @@ export class Leadership implements vscode.Disposable {
 
     await new Promise((resolve) => setTimeout(resolve, 500));
     const successor = this.read();
-    return successor !== undefined && isAlive(successor.pid);
+    return (
+      successor !== undefined &&
+      successor.windowId !== this.windowId &&
+      isAlive(successor.pid)
+    );
   }
 
   dispose(): void {

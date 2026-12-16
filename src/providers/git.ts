@@ -137,8 +137,13 @@ export class GitProvider implements vscode.Disposable {
 
     const roots = repos.map((r) => r.rootUri.fsPath);
     const bestRoot = pickLongestContainingRoot(file, roots);
-    if (!bestRoot) return repos[0];
-    return repos.find((r) => normalizeFsPath(r.rootUri.fsPath) === normalizeFsPath(bestRoot)) ?? repos[0];
+    // No containing root → git:null (e.g. multi-root: git repo + non-git folder).
+    // Falling back to repos[0] published the wrong branch on Discord.
+    if (!bestRoot) return undefined;
+    return (
+      repos.find((r) => normalizeFsPath(r.rootUri.fsPath) === normalizeFsPath(bestRoot)) ??
+      undefined
+    );
   }
 
   dispose(): void {

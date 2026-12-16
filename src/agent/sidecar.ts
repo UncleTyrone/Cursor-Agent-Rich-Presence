@@ -94,10 +94,9 @@ function familyPresence(family: readonly AgentSidecar[], now: number): number {
   let rank = 0;
   for (const s of family) {
     for (const o of reapStaleSubagents(s.operations, now)) {
-      // Tab completions are momentary — never outrank a live Agent tool family.
-      if (o.category === "tab") {
-        rank = Math.max(rank, 1);
-      } else if (o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking")) {
+      // Tab is not Agent work — rank 0 so it never displaces thinking/tools.
+      if (o.category === "tab") continue;
+      if (o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking")) {
         rank = Math.max(rank, 2);
       } else if (o.phase === "thinking" || o.category === "thinking") {
         rank = Math.max(rank, 1);

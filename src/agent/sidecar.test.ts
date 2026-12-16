@@ -187,6 +187,38 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.id === "busy:main"));
   });
 
+  it("prefers thinking over a fresher Tab-only sidecar", () => {
+    const thinking = side({
+      conversationId: "thinking",
+      startedAt: now - 60_000,
+      updatedAt: now - 5_000,
+      operations: [
+        op({
+          id: "thinking:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
+    });
+    const tab = side({
+      conversationId: "tab",
+      startedAt: now,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "tab:tab",
+          tool: "TabWrite",
+          category: "tab",
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([thinking, tab], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "thinking");
+  });
+
   it("prefers thinking over a fresher empty sessionStart", () => {
     const thinking = side({
       conversationId: "thinking",

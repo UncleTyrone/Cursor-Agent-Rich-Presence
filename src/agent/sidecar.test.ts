@@ -6,6 +6,7 @@ import {
   filterAgentSidecarsForWorkspace,
   isAgentSidecarLive,
   mergeLiveSidecars,
+  PARALLEL_SPAWN_MS,
   PARTY_QUIET_CLEAR_MS,
   reapStaleSubagents,
   RUNNING_READ_STALE_MS,
@@ -426,11 +427,12 @@ describe("mergeLiveSidecars", () => {
   it("THE BUG: party quiet leftover Write/Read must clear to null (not latch Editing away)", () => {
     // After all Task workers finish without stop, disk still has phase:running
     // Read/Write. Re-emitting that card same-hash-cleared deferred Editing.
+    // startedAt outside spawn grace so quiet-clear still applies.
     const writer = side({
       conversationId: "writer",
       parentConversationId: null,
       cwd: "/w",
-      startedAt: now - 10_000,
+      startedAt: now - PARALLEL_SPAWN_MS - 10_000,
       updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
@@ -447,7 +449,7 @@ describe("mergeLiveSidecars", () => {
       conversationId: "searcher",
       parentConversationId: null,
       cwd: "/w",
-      startedAt: now - 9_000,
+      startedAt: now - PARALLEL_SPAWN_MS - 9_000,
       updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
@@ -468,7 +470,7 @@ describe("mergeLiveSidecars", () => {
       conversationId: "shell",
       parentConversationId: null,
       cwd: "/w",
-      startedAt: now - 5_000,
+      startedAt: now - PARALLEL_SPAWN_MS - 5_000,
       updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
@@ -484,7 +486,7 @@ describe("mergeLiveSidecars", () => {
       conversationId: "writer",
       parentConversationId: null,
       cwd: "/w",
-      startedAt: now - 4_000,
+      startedAt: now - PARALLEL_SPAWN_MS - 4_000,
       updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
@@ -559,6 +561,87 @@ describe("mergeLiveSidecars", () => {
       3,
       `expected all 3 agents despite update skew, got ${merged.operations.map((o) => o.id).join(",")}`,
     );
+  });
+
+  it("THE BUG: thinking peer still counts while siblings run tools (no 3→2 flap)", () => {
+    // Live disk: writer Write + searcher Read + shell thinking — old merge
+    // required presence>=2 so the thinker fell out and Discord said 2 agents.
+    const writer = side({
+      conversationId: "cea753c0",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 5_000,
+      updatedAt: now - 100,
+      operations: [
+        op({
+          id: "cea753c0:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 100,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "75a758e4",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 4_500,
+      updatedAt: now - 50,
+      operations: [
+        op({
+          id: "75a758e4:main",
+          tool: "Read",
+          verb: "reading",
+          category: "read",
+          since: now - 50,
+        }),
+      ],
+    });
+    const shell = side({
+      conversationId: "93c21229",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 4_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "93c21229:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+          since: now,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([writer, searcher, shell], now);
+    assert.ok(merged);
+    // Focus card drops thinking, but partyCount keeps the peer.
+    assert.equal(merged.operations.some((o) => o.phase === "thinking"), false);
+    assert.equal(merged.partyCount, 3);
+  });
+
+  it("THE BUG: spawn grace must not flash Editing while Task agents come online", () => {
+    // First worker just started; quiet leftover would null the party without grace.
+    const first = side({
+      conversationId: "worker-1",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 1_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "worker-1:main",
+          tool: "Write",
+          category: "write",
+          since: now - 5_000,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([first], now);
+    assert.ok(merged, "spawn grace must keep the first agent visible");
+    assert.ok(merged.operations.some((o) => o.tool === "Write"));
   });
 
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {

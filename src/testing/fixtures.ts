@@ -118,15 +118,21 @@ export function agentOp(overrides: Partial<AgentOperation> = {}): AgentOperation
 export function agentLive(
   overrides: Partial<CursorAgentLiveState> = {},
 ): CursorAgentLiveState {
-  return {
+  const operations = overrides.operations ?? [agentOp()];
+  const base: CursorAgentLiveState = {
     conversationId: "c1",
     startedAt: now,
     model: "gpt-test",
     source: "hooks",
-    operations: [agentOp()],
+    operations,
     updatedAt: now,
-    ...overrides,
+    partyCount: Math.max(1, operations.length),
   };
+  const merged = { ...base, ...overrides };
+  if (overrides.partyCount === undefined) {
+    return { ...merged, partyCount: Math.max(1, merged.operations.length) };
+  }
+  return merged;
 }
 
 export function editor(overrides: Partial<NonNullable<Snapshot["editor"]>> = {}) {

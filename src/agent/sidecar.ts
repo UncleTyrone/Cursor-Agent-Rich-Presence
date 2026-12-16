@@ -29,6 +29,11 @@ export interface AgentSidecar {
   readonly startedAt: number;
   readonly updatedAt: number;
   readonly operations: readonly AgentOperation[];
+  /**
+   * Set by mergeLiveSidecars: how many co-spawned agents belong in the party.
+   * Disk sidecars omit this; live state uses it for Discord "N agents".
+   */
+  readonly partyCount?: number;
 }
 
 export function agentSessionsDir(override?: string): string {
@@ -85,13 +90,15 @@ export function readAgentSidecars(dir: string): AgentSidecar[] {
 }
 
 export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): CursorAgentLiveState {
+  const operations = reapStaleSubagents(sidecar.operations, now);
   return {
     conversationId: sidecar.conversationId,
     startedAt: sidecar.startedAt,
     model: sidecar.model,
     source: "hooks",
-    operations: reapStaleSubagents(sidecar.operations, now),
+    operations,
     updatedAt: sidecar.updatedAt,
+    partyCount: sidecar.partyCount ?? Math.max(1, operations.length),
   };
 }
 
@@ -213,33 +220,35 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   }
 
   const families = [...groups.values()];
+  // Running tools (2) and mid-turn thinking (1). THE BUG: requiring >=2 dropped
+  // co-spawned workers that were briefly "thinking" between tools, so Discord
+  // flapped 3→1/2 agents and flashed Editing while the next Task was spawning.
   const toolBusy = families.filter((f) => familyPresence(f, now) >= 2);
+  const active = families.filter((f) => familyPresence(f, now) >= 1);
   let best: AgentSidecar[] = [];
 
-  if (toolBusy.length > 1) {
+  const clusterBySpawn = (pool: readonly (readonly AgentSidecar[])[]): AgentSidecar[] => {
+    if (pool.length === 0) return [];
+    const freshestStart = Math.max(...pool.map((f) => Math.max(...f.map((s) => s.startedAt))));
+    const cluster = pool.filter((f) => {
+      const maxStarted = Math.max(...f.map((s) => s.startedAt));
+      return freshestStart - maxStarted <= PARALLEL_SPAWN_MS;
+    });
+    return cluster.length > 1 ? cluster.flat() : [];
+  };
+
+  if (toolBusy.length >= 1 && active.length > 1) {
     // Explicit parent↔worker graphs stay one family — don't absorb a random
     // other chat that also has a tool running in this workspace.
-    const linked = toolBusy.filter((f) => f.length > 1);
-    const singletons = toolBusy.filter((f) => f.length === 1);
+    const linked = active.filter((f) => f.length > 1);
+    const singletons = active.filter((f) => f.length === 1);
     // Co-spawned unlinked Task workers — membership is startedAt only.
-    // Requiring updatedAt within 3s dropped sleeping workers (4–8s gaps) from
-    // party size while they were still mid-sequence.
-    const clusterUnlinked = (families: typeof toolBusy): AgentSidecar[] => {
-      if (families.length === 0) return [];
-      const freshestStart = Math.max(
-        ...families.map((f) => Math.max(...f.map((s) => s.startedAt))),
-      );
-      const cluster = families.filter((f) => {
-        const maxStarted = Math.max(...f.map((s) => s.startedAt));
-        return freshestStart - maxStarted <= PARALLEL_SPAWN_MS;
-      });
-      return cluster.length > 1 ? cluster.flat() : [];
-    };
+    // Include thinking-only peers so party size stays stable between tools.
 
     if (linked.length > 0) {
-      // Best linked family, plus unlinked workers co-spawned near the family's
-      // newest start (partial parent stamping). Spawn window only — not update skew.
-      const linkedBest = pickBestFamily(linked, now);
+      // Prefer a linked family that still has real tools; fall back to any linked.
+      const linkedTool = linked.filter((f) => familyPresence(f, now) >= 2);
+      const linkedBest = pickBestFamily(linkedTool.length > 0 ? linkedTool : linked, now);
       const linkedLatest = Math.max(...linkedBest.map((s) => s.startedAt));
       const extras = singletons.filter((f) => {
         const s = f[0]!;
@@ -247,8 +256,22 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       });
       best = extras.length > 0 ? [...linkedBest, ...extras.flat()] : linkedBest;
     } else {
-      const clustered = clusterUnlinked(toolBusy);
-      best = clustered.length > 0 ? clustered : pickBestFamily(toolBusy, now);
+      // Anchor spawn window on running-tool families so an old parent chat with
+      // a stray Shell does not pull in (or push out) the Task worker party.
+      const anchor = clusterBySpawn(toolBusy);
+      const anchorStarts =
+        anchor.length > 0
+          ? anchor.map((s) => s.startedAt)
+          : toolBusy.map((f) => Math.max(...f.map((s) => s.startedAt)));
+      const freshestToolStart = Math.max(...anchorStarts);
+      const clustered = active.filter((f) => {
+        const maxStarted = Math.max(...f.map((s) => s.startedAt));
+        return Math.abs(freshestToolStart - maxStarted) <= PARALLEL_SPAWN_MS;
+      });
+      best =
+        clustered.length > 1
+          ? clustered.flat()
+          : pickBestFamily(toolBusy, now);
     }
   } else if (toolBusy.length === 1) {
     best = toolBusy[0]!;
@@ -306,7 +329,9 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     if (s.model) model = s.model;
     for (const op of s.operations) {
       if (hasRealToolWork) {
-        // Busy: drop Task placeholders and thinking; keep real tools (incl. kind:subagent).
+        // Busy: drop Task placeholders and thinking from the focus card; party
+        // size uses partyCount (sidecar membership) so mid-turn thinkers still
+        // count without polluting rotation.
         if (isTaskPlaceholder(op)) continue;
         if (isThinkingOp(op)) continue;
       } else {
@@ -324,7 +349,10 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   // Write/Read on disk. Re-emitting that card same-hash-cleared deferred Editing
   // every scan. Strip abandoned *file* tools when the whole party is quiet; keep
   // Shell (between-tool sleeps) and mid-turn thinking.
-  const partyQuiet = now - updatedAt > PARTY_QUIET_CLEAR_MS;
+  // Skip quiet-clear while any member is still inside the spawn window — that
+  // gap used to flash Editing as each parallel Task came online.
+  const inSpawnGrace = sorted.some((s) => now - s.startedAt <= PARALLEL_SPAWN_MS);
+  const partyQuiet = !inSpawnGrace && now - updatedAt > PARTY_QUIET_CLEAR_MS;
   if (partyQuiet) {
     operations = operations.filter(
       (o) => o.phase !== "running" || isShellRunningOp(o),
@@ -341,6 +369,9 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     if (!stillBusy) return null;
   }
 
+  // Sidecars with real work or mid-turn thinking — not Task-only placeholders.
+  const partyCount = sorted.filter((s) => familyPresence([s], now) >= 1).length;
+
   return {
     version: AGENT_SIDECAR_VERSION,
     conversationId: primary.conversationId,
@@ -356,6 +387,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     startedAt: primary.startedAt,
     updatedAt,
     operations,
+    partyCount: Math.max(1, partyCount),
   };
 }
 

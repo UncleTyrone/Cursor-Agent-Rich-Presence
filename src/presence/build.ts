@@ -87,7 +87,11 @@ export function build(
   if (buttons.length > 0) activity.buttons = buttons;
 
   if (kind === "cursorAi") {
-    const size = partySize(visibleOperations(snapshot, config).length);
+    const live = snapshot.cursorAgentLive;
+    const n = live
+      ? Math.max(live.partyCount, visibleOperations(snapshot, config).length)
+      : visibleOperations(snapshot, config).length;
+    const size = partySize(n);
     if (size) activity.party = { size };
   } else if (kind === "claudeCode") {
     const size = partySize(claudeConcurrentOps(snapshot.claudeLive).length);
@@ -161,7 +165,7 @@ function agentHoverText(snapshot: Snapshot, config: Config): string | null {
   }
   const parts: string[] = [];
   if (live.model && config.activity.model) parts.push(live.model);
-  const n = visibleOperations(snapshot, config).length;
+  const n = Math.max(live.partyCount, visibleOperations(snapshot, config).length);
   if (n > 1) parts.push(`${n} agents`);
   parts.push(live.source === "hooks" ? "hooks" : "heuristic");
   return parts.join(" — ");

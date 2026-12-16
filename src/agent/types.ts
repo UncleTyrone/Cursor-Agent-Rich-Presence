@@ -39,6 +39,12 @@ export interface CursorAgentLiveState {
   readonly source: "hooks" | "heuristic";
   readonly operations: readonly AgentOperation[];
   readonly updatedAt: number;
+  /**
+   * Co-spawned agent sidecars still in the party (running or mid-turn thinking).
+   * Prefer this over `operations.length` for Discord "N agents" — thinking peers
+   * are dropped from ops for focus but must still count.
+   */
+  readonly partyCount: number;
 }
 
 /** Map a tool / event name to a toggle category. */

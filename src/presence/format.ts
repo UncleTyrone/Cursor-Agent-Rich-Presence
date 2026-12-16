@@ -125,8 +125,12 @@ export function resolveVariables(
       ? "working"
       : null;
 
+  // Prefer merge partyCount (includes mid-turn thinking peers) over visible ops.
+  const agentParty = snapshot.cursorAgentLive
+    ? Math.max(snapshot.cursorAgentLive.partyCount, ops.length)
+    : ops.length;
   const opsSummary =
-    ops.length > 1 ? `${ops.length} agents` : ops.length === 1 ? "1 agent" : null;
+    agentParty > 1 ? `${agentParty} agents` : agentParty === 1 ? "1 agent" : null;
   const claudeOpsSummary =
     claudeOps.length > 1
       ? `${claudeOps.length} agents`

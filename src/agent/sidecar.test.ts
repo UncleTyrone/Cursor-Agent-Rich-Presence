@@ -154,18 +154,22 @@ describe("mergeLiveSidecars", () => {
       updatedAt: now,
       operations: [op({ id: "peer:main", tool: "Read", category: "read" })],
     });
+    // Real tools outrank Task placeholders — peer wins as its own family.
     const merged = mergeLiveSidecars([parent, peer], now);
     assert.ok(merged);
-    assert.equal(merged.operations.some((o) => o.id === "peer:main"), false);
-    assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), true);
-    // Fresher peer wins as its own family when it has newer activity.
-    const fresher = mergeLiveSidecars(
-      [parent, { ...peer, updatedAt: now + 1 }],
+    assert.equal(merged.conversationId, "peer");
+    assert.equal(merged.operations.some((o) => o.id === "parent:sub:w1"), false);
+    // Two unlinked real-tool chats never combine.
+    const bothBusy = mergeLiveSidecars(
+      [
+        { ...parent, operations: [op({ id: "parent:main" })], updatedAt: now - 1 },
+        peer,
+      ],
       now,
     );
-    assert.ok(fresher);
-    assert.equal(fresher.conversationId, "peer");
-    assert.equal(fresher.operations.some((o) => o.id === "parent:main"), false);
+    assert.ok(bothBusy);
+    assert.equal(bothBusy.conversationId, "peer");
+    assert.equal(bothBusy.operations.some((o) => o.id === "parent:main"), false);
   });
 
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {

@@ -3,16 +3,20 @@
  * and proxies it, so nothing is ever uploaded to the application — that is what
  * lets a custom `applicationId` work with zero setup. See SPEC.md §Assets.
  *
- * The ref is a release tag rather than `main` so a bad icon commit can't change
- * what every installed copy renders — a floating ref means every user's card
- * follows the tip of the branch, which is the one thing pinning exists to stop.
- * It was `main` up to 0.1.1, which made the comment above a description of the
- * intent rather than of the code. Bump this in the same commit as the version.
+ * Icons are served from this fork via jsDelivr. At activate we resolve `main`'s
+ * tip commit from GitHub and pin the CDN URL to that SHA (immutable, cacheable).
+ * Until that resolves — or if the lookup fails — we fall back to `@main`, then
+ * to the last SHA cached in globalState from a previous session.
  */
-// Pin to a real commit on this fork — a missing tag (e.g. deleted v0.2.2) 404s
-// every icon and Discord shows a blank large image.
-const ASSET_REF = "1e0963d0eb7f5462549e0920be7d400af495a763";
-const ASSET_BASE = `https://cdn.jsdelivr.net/gh/UncleTyrone/Cursor-Ultimate-Rich-Presence@${ASSET_REF}/assets`;
+
+const ASSET_REPO = "UncleTyrone/Cursor-Ultimate-Rich-Presence";
+const ASSET_BRANCH = "main";
+/** Floating branch ref used before / without a resolved commit SHA. */
+const FLOATING_REF = ASSET_BRANCH;
+
+let assetRef: string = FLOATING_REF;
+
+export const ASSET_REF_STATE_KEY = "assets.commitRef";
 
 export interface Asset {
   readonly key: string;
@@ -88,8 +92,64 @@ const NAMES: Readonly<Record<string, string>> = {
   jsonc: "JSON with comments",
 };
 
+function assetBase(): string {
+  return `https://cdn.jsdelivr.net/gh/${ASSET_REPO}@${assetRef}/assets`;
+}
+
 function url(name: string): string {
-  return `${ASSET_BASE}/${name}.png`;
+  return `${assetBase()}/${name}.png`;
+}
+
+/** Current jsDelivr ref (`main` or a 40-char commit SHA). */
+export function currentAssetRef(): string {
+  return assetRef;
+}
+
+/**
+ * Seed the CDN ref from a previously cached SHA so the first presence send
+ * already uses an immutable URL while a fresh GitHub lookup runs.
+ */
+export function seedAssetRef(cached: string | undefined): void {
+  if (cached && isCommitSha(cached)) assetRef = cached;
+}
+
+/**
+ * Resolve `main`'s tip commit and pin jsDelivr to that SHA.
+ * On failure, keeps the seeded/cached SHA or `@main`.
+ */
+export async function refreshAssetRef(options?: {
+  readonly fetchImpl?: typeof fetch;
+}): Promise<string> {
+  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function") return assetRef;
+
+  try {
+    const response = await fetchFn(
+      `https://api.github.com/repos/${ASSET_REPO}/git/ref/heads/${ASSET_BRANCH}`,
+      {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "Cursor-Ultimate-Rich-Presence",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+      },
+    );
+    if (!response.ok) return assetRef;
+
+    const body = (await response.json()) as { object?: { sha?: string } };
+    const sha = body.object?.sha;
+    if (!isCommitSha(sha)) return assetRef;
+
+    assetRef = sha;
+    return assetRef;
+  } catch {
+    return assetRef;
+  }
+}
+
+/** Test helper — reset module state between cases. */
+export function resetAssetRefForTests(): void {
+  assetRef = FLOATING_REF;
 }
 
 export function assetForLanguage(languageId: string | null): Asset {
@@ -123,6 +183,10 @@ export function badgeForKind(kind: "claudeCode" | "cursorAi" | "editing" | "idle
     case "idle":
       return null;
   }
+}
+
+function isCommitSha(value: string | undefined): value is string {
+  return typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
 }
 
 function capitalise(value: string): string {

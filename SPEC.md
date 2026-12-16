@@ -291,9 +291,11 @@ looking finished and looking broken.
 
 Discord's model wants images uploaded to the application (300 max), which forces every user
 with a custom `applicationId` through a manual upload slog. Instead, `large_image` accepts
-a raw `https://` URL that Discord proxies. Ship icons as pinned jsDelivr URLs into this
-repo's `assets/` — zero upload for custom app IDs, and icon updates ship without a Discord
-dashboard round-trip. Unknown language ⇒ generic `file` icon, never a broken image.
+a raw `https://` URL that Discord proxies. Ship icons from this repo's `assets/` on jsDelivr.
+At activate the extension resolves `main`'s tip commit and pins the CDN URL to that SHA
+(immutable + cacheable; falls back to `@main` / last cached SHA on lookup failure) — zero
+upload for custom app IDs, and icon updates land without a Discord dashboard round-trip or
+a manual ref bump in the extension. Unknown language ⇒ generic `file` icon, never a broken image.
 
 An `assets.source: "external" | "uploaded"` setting was specified here as an escape hatch
 for networks that cannot reach jsDelivr. It was never built, and nothing has asked for it —

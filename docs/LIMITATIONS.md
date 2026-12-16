@@ -7,5 +7,8 @@
 5. **Stale IDE lock-pid sidecars** — an intermediate plugin build briefly stamped the editor pid; if that file remains after the IDE lock is gone and `SessionEnd` never ran, delete `~/.claude/cursor-ultimate-rich-presence/sessions/` or run one more Claude turn (rewrites `runtime`).
 6. **Heuristic fallback never invents tools** — without hooks you only get a generic “working” Cursor Agent state for high-confidence edit bursts.
 7. **Cloud Agents** — project hooks may run; user-level hooks do not. This fork installs user hooks.
-8. **Asset CDN** — icons still pin to the upstream jsDelivr ref until you publish tagged assets on the fork.
-9. **Default Discord application ID** — still upstream’s until you create Cursor Ultimate Rich Presence in the Discord Developer Portal.
+
+## Resolved (shipped)
+
+- **Asset CDN** — icons load from this fork on jsDelivr. At activate the extension resolves `main`'s tip commit via the GitHub API and pins the CDN URL to that SHA (cached in globalState; falls back to `@main` if the lookup fails). No manual ref bumps.
+- **Default Discord application ID** — ships as Cursor Ultimate Rich Presence (`DEFAULT_APPLICATION_ID` in `src/constants.ts`). Override with `cursorUltimateRichPresence.applicationId` only if you want your own app.

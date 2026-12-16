@@ -4,12 +4,16 @@ Do these **after** `npm run test:all` is green and you have pushed the fork.
 
 ## 1. Discord Application ID
 
+The extension already ships a bundled `DEFAULT_APPLICATION_ID` (Cursor Ultimate Rich
+Presence). Only do this if you want a **different** app name/icon after "Playing":
+
 1. Open https://discord.com/developers/applications
-2. New Application → name it **Cursor Ultimate Rich Presence** (or **Cursor**)
+2. New Application → name it as you like
 3. Copy the **Application ID** (not the bot token)
-4. Set it in `src/constants.ts` as `DEFAULT_APPLICATION_ID`, or leave blank in
-   settings and set `cursorUltimateRichPresence.applicationId` for testing
-5. Rich Presence assets are **not** required — this project uses https image URLs
+4. Set `cursorUltimateRichPresence.applicationId` in settings, or replace
+   `DEFAULT_APPLICATION_ID` in `src/constants.ts` for a fork-wide default
+5. Rich Presence assets are **not** required — icons come from jsDelivr (latest
+   `main` commit resolved at activate); nothing to upload in the Developer Portal
 
 ## 2. Open VSX / Cursor store
 

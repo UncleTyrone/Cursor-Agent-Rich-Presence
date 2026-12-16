@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
+  filterAgentSidecarsForWorkspace,
   mergeLiveSidecars,
   reapStaleSubagents,
   SUBAGENT_STALE_MS,
@@ -619,18 +620,20 @@ describe("mergeLiveSidecars", () => {
 });
 
 describe("reapStaleSubagents", () => {
-  it("drops aged subagent rows but keeps main", () => {
+  it("drops aged Task placeholder rows but keeps main", () => {
     const ops = [
       op({ id: "c1:main" }),
       op({
         id: "c1:sub:old",
         kind: "subagent",
+        tool: "Task",
         since: now - SUBAGENT_STALE_MS - 1,
         category: "task",
       }),
       op({
         id: "c1:sub:fresh",
         kind: "subagent",
+        tool: "Task",
         since: now - 1000,
         category: "task",
       }),
@@ -639,6 +642,19 @@ describe("reapStaleSubagents", () => {
     assert.equal(kept.length, 2);
     assert.ok(kept.some((o) => o.id === "c1:main"));
     assert.ok(kept.some((o) => o.id === "c1:sub:fresh"));
+  });
+
+  it("keeps long-running kind:subagent Shell/Read past the Task TTL", () => {
+    const ops = [
+      op({
+        id: "c1:sub:shell",
+        kind: "subagent",
+        tool: "Shell",
+        category: "shell",
+        since: now - SUBAGENT_STALE_MS - 1,
+      }),
+    ];
+    assert.equal(reapStaleSubagents(ops, now).length, 1);
   });
 
   it("drops aged tab ops quickly", () => {
@@ -651,5 +667,31 @@ describe("reapStaleSubagents", () => {
       }),
     ];
     assert.equal(reapStaleSubagents(ops, now).length, 0);
+  });
+});
+
+describe("filterAgentSidecarsForWorkspace", () => {
+  it("keeps linked workers whose parent cwd matches even when worker cwd is null", () => {
+    const parent = side({
+      conversationId: "parent",
+      cwd: "/w/app",
+      operations: [op({ id: "parent:main", tool: "Task", category: "task" })],
+    });
+    const worker = side({
+      conversationId: "worker",
+      parentConversationId: "parent",
+      cwd: null,
+      operations: [op({ id: "worker:main" })],
+    });
+    const other = side({
+      conversationId: "other",
+      cwd: "/elsewhere",
+      operations: [op({ id: "other:main" })],
+    });
+    const kept = filterAgentSidecarsForWorkspace([parent, worker, other], "/w/app");
+    assert.equal(kept.length, 2);
+    assert.ok(kept.some((s) => s.conversationId === "parent"));
+    assert.ok(kept.some((s) => s.conversationId === "worker"));
+    assert.equal(kept.some((s) => s.conversationId === "other"), false);
   });
 });

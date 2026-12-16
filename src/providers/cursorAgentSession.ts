@@ -6,12 +6,12 @@ import type { Store } from "../state.js";
 import { hooksLiveEnabled } from "../agent/hooksLive.js";
 import {
   agentSessionsDir,
+  filterAgentSidecarsForWorkspace,
   isAgentSidecarLive,
   mergeLiveSidecars,
   readAgentSidecars,
   sidecarToLive,
 } from "../agent/sidecar.js";
-import { belongsTo } from "../util/paths.js";
 import { debounce } from "../util/throttle.js";
 import { log } from "../log.js";
 
@@ -118,13 +118,13 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
 
     const folder = this.workspacePath();
     const now = Date.now();
-    const lives = [];
+    const live = [];
     for (const sidecar of readAgentSidecars(this.dir)) {
       if (!isAgentSidecarLive(sidecar, now)) continue;
-      // Match ClaudeSessionProvider: missing cwd is not "every workspace".
-      if (folder && !belongsTo(sidecar.cwd, folder)) continue;
-      lives.push(sidecar);
+      live.push(sidecar);
     }
+    // Keep parent-linked workers even when their cwd is null/outside the folder.
+    const lives = filterAgentSidecarsForWorkspace(live, folder);
 
     const merged = mergeLiveSidecars(lives, now);
     this.store.patch({ cursorAgentLive: merged ? sidecarToLive(merged, now) : null });
@@ -166,12 +166,12 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
 
 /** Test helper: merge live sidecars in a dir without vscode. */
 export function readLiveFromDir(dir: string, now: number = Date.now(), folder?: string) {
-  const lives = [];
+  const live = [];
   for (const sidecar of readAgentSidecars(dir)) {
     if (!isAgentSidecarLive(sidecar, now)) continue;
-    if (folder && !belongsTo(sidecar.cwd, folder)) continue;
-    lives.push(sidecar);
+    live.push(sidecar);
   }
+  const lives = filterAgentSidecarsForWorkspace(live, folder);
   const merged = mergeLiveSidecars(lives, now);
   return merged ? sidecarToLive(merged, now) : null;
 }

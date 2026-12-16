@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { belongsTo } from "../util/paths.js";
 import type { AgentOperation, CursorAgentLiveState } from "./types.js";
 
 export const AGENT_SIDECAR_VERSION = 1;
@@ -248,7 +249,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   };
 }
 
-/** Background Tasks often never emit subagentStop — drop aged worker rows. */
+/** Task placeholders often never emit subagentStop — drop aged Task rows only. */
 export const SUBAGENT_STALE_MS = 5 * 60 * 1000;
 /** Tab completions are momentary — do not hold Agent presence for 30m. */
 export const TAB_STALE_MS = 15_000;
@@ -261,8 +262,39 @@ export function reapStaleSubagents(
 ): AgentOperation[] {
   return operations.filter((op) => {
     if (op.category === "tab") return now - op.since <= tabTtlMs;
-    if (op.kind !== "subagent") return true;
-    return now - op.since <= ttlMs;
+    // Real kind:subagent Shell/Read must not vanish mid-run; only kind:subagent Task rows age out
+    // (background Tasks often skip subagentStop). Keep kind:main Task for long delegations.
+    if (op.kind === "subagent" && isTaskPlaceholder(op)) return now - op.since <= ttlMs;
+    return true;
+  });
+}
+
+/**
+ * Keep sidecars in the active workspace folder, plus linked workers whose parent
+ * (transitively) belongs — workers often have null/foreign cwd.
+ */
+export function filterAgentSidecarsForWorkspace(
+  sidecars: readonly AgentSidecar[],
+  folder: string | undefined,
+): AgentSidecar[] {
+  if (!folder) return [...sidecars];
+  const byId = new Map(sidecars.map((s) => [s.conversationId, s]));
+  const rooted = new Set(
+    sidecars.filter((s) => belongsTo(s.cwd, folder)).map((s) => s.conversationId),
+  );
+  return sidecars.filter((s) => {
+    if (rooted.has(s.conversationId)) return true;
+    let pid = s.parentConversationId;
+    const seen = new Set<string>();
+    while (pid && !seen.has(pid)) {
+      seen.add(pid);
+      if (rooted.has(pid)) return true;
+      const parent = byId.get(pid);
+      if (!parent) return false;
+      if (belongsTo(parent.cwd, folder)) return true;
+      pid = parent.parentConversationId;
+    }
+    return false;
   });
 }
 
@@ -277,11 +309,12 @@ export function isProcessAlive(pid: number): boolean {
 
 /**
  * Cursor hook parents are not a stable session process, so sidecars usually
- * carry `pid: null` and liveness is `updatedAt`-based. If a pid is present
- * (tests / future writers), require it to be alive *and* not stale — a live
- * IDE pid must not keep a finished conversation visible forever.
+ * carry `pid: null` and liveness is `updatedAt`-based. Long tools do not refresh
+ * updatedAt until after*, so use the same 6h window as Claude sessions.
+ * If a pid is present (tests / future writers), require it to be alive *and*
+ * not stale — a live IDE pid must not keep a finished conversation visible forever.
  */
-const STALE_MS = 30 * 60 * 1000;
+const STALE_MS = 6 * 60 * 60 * 1000;
 
 export function isAgentSidecarLive(sidecar: AgentSidecar, now: number): boolean {
   if (now - sidecar.updatedAt > STALE_MS) return false;

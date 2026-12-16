@@ -417,11 +417,18 @@ function subagentOpId(conversationId, payload) {
   return sub ? `${conversationId}:sub:${sub}` : null;
 }
 
+function isTaskPlaceholder(op) {
+  return op.tool === "Task" || op.category === "task";
+}
+
 function reapStaleSubagents(operations, now) {
   return operations.filter((op) => {
     if (op.category === "tab") return now - op.since <= TAB_STALE_MS;
-    if (op.kind !== "subagent") return true;
-    return now - op.since <= SUBAGENT_STALE_MS;
+    // Real kind:subagent Shell/Read must not vanish mid-run; only kind:subagent Task rows age out.
+    if (op.kind === "subagent" && isTaskPlaceholder(op)) {
+      return now - op.since <= SUBAGENT_STALE_MS;
+    }
+    return true;
   });
 }
 

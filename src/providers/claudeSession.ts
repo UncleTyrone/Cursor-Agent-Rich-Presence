@@ -6,7 +6,12 @@ import type { Config } from "../config.js";
 import type { ClaudeLiveState, Store } from "../state.js";
 import { debounce } from "../util/throttle.js";
 import { readIdeLocks } from "../util/claudeIde.js";
-import { mergeClaudeLive, type ClaudeSidecarLike } from "./claudeMerge.js";
+import {
+  applyClaudePartyLatch,
+  mergeClaudeLive,
+  type ClaudePartyLatch,
+  type ClaudeSidecarLike,
+} from "./claudeMerge.js";
 import { log } from "../log.js";
 
 /**
@@ -46,6 +51,7 @@ export class ClaudeSessionProvider implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private watcher: fs.FSWatcher | undefined;
   private sweepTimer: NodeJS.Timeout | undefined;
+  private partyLatch: ClaudePartyLatch | null = null;
   private readonly refresh = debounce<void>(() => this.scan(), DEBOUNCE_MS);
 
   constructor(
@@ -66,6 +72,7 @@ export class ClaudeSessionProvider implements vscode.Disposable {
 
     if (wasEnabled && !config.claudeCode.liveActivity) {
       this.stop();
+      this.partyLatch = null;
       this.store.patch({ claudeLive: null });
       this.store.flush();
     } else if (!wasEnabled && config.claudeCode.liveActivity) {
@@ -107,6 +114,7 @@ export class ClaudeSessionProvider implements vscode.Disposable {
     this.watcher = undefined;
     if (this.sweepTimer) clearInterval(this.sweepTimer);
     this.sweepTimer = undefined;
+    this.partyLatch = null;
   }
 
   private scan(): void {
@@ -117,7 +125,25 @@ export class ClaudeSessionProvider implements vscode.Disposable {
     const now = Date.now();
     const locks = readIdeLocks();
     const merged = mergeClaudeLive(this.readAll(), folder, locks, now, STALE_MS);
-    this.store.patch({ claudeLive: merged });
+    if (!merged) {
+      this.partyLatch = null;
+      this.store.patch({ claudeLive: null });
+      this.store.flush();
+      return;
+    }
+    // THE BUG: raw partyCount briefly dips 3→1 while sidecars rewrite mid-run,
+    // then climbs again. Hold the peak until a lower count is sustained.
+    const latchKey = folder ?? merged.sessionId;
+    const held = applyClaudePartyLatch(
+      latchKey,
+      merged.partyCount,
+      now,
+      this.partyLatch,
+    );
+    this.partyLatch = held.latch;
+    this.store.patch({
+      claudeLive: { ...merged, partyCount: held.count },
+    });
     this.store.flush();
   }
 

@@ -14,6 +14,62 @@ import type { ClaudeConcurrentActivity, ClaudeLiveState } from "../state.js";
 
 /** Null-cwd Task agents must update near a busy rooted sibling — not IDE_STALE alone. */
 export const CLAUDE_ORPHAN_CLUSTER_MS = 15_000;
+/**
+ * How long a *lower* raw party count must persist before Discord accepts the
+ * drop. Sidecar rewrites / half-reads briefly show 1 while 3 agents still run
+ * (3→1→3 flap). Real wrap-up stays low past this window → 3→2→1 is allowed.
+ */
+export const CLAUDE_PARTY_DIP_MS = 5_000;
+
+/** High-water latch so mid-run dips do not shrink Discord party size. */
+export interface ClaudePartyLatch {
+  readonly key: string;
+  readonly count: number;
+  readonly pending: number | null;
+  readonly pendingSince: number;
+}
+
+/**
+ * Hold the peak party size through transient dips; only release after a
+ * sustained lower raw count (agent wrap-up), or immediately when raw is 0.
+ */
+export function applyClaudePartyLatch(
+  key: string,
+  raw: number,
+  now: number,
+  prev: ClaudePartyLatch | null,
+  dipMs: number = CLAUDE_PARTY_DIP_MS,
+): { count: number; latch: ClaudePartyLatch | null } {
+  if (raw <= 0) return { count: 0, latch: null };
+
+  if (!prev || prev.key !== key) {
+    return {
+      count: raw,
+      latch: { key, count: raw, pending: null, pendingSince: 0 },
+    };
+  }
+
+  if (raw >= prev.count) {
+    return {
+      count: raw,
+      latch: { key, count: raw, pending: null, pendingSince: 0 },
+    };
+  }
+
+  // raw < held peak — start or continue a dip timer; keep showing the peak.
+  const pendingSince = prev.pending === raw ? prev.pendingSince : now;
+  if (now - pendingSince < dipMs) {
+    return {
+      count: prev.count,
+      latch: { key, count: prev.count, pending: raw, pendingSince },
+    };
+  }
+
+  return {
+    count: raw,
+    latch: { key, count: raw, pending: null, pendingSince: 0 },
+  };
+}
 
 export interface ClaudeSidecarOperation {
   readonly id: string;

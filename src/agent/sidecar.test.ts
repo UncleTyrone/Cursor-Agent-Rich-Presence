@@ -740,4 +740,9 @@ describe("filterAgentSidecarsForWorkspace", () => {
     });
     assert.equal(filterAgentSidecarsForWorkspace([orphan], "/w/app").length, 0);
   });
+
+  it("returns no sidecars when no workspace folder is open", () => {
+    const live = side({ cwd: "/w/app", operations: [op({ id: "c:main" })] });
+    assert.equal(filterAgentSidecarsForWorkspace([live], undefined).length, 0);
+  });
 });

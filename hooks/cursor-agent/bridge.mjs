@@ -16,6 +16,7 @@
  * extension reaps by updatedAt staleness.
  */
 
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   readFileSync,
@@ -70,6 +71,7 @@ export {
   redactIfSecret,
   isPermissionEvent,
   sanitizeSubagentId,
+  pathFor,
 };
 
 const PERMISSION_EVENTS = new Set([
@@ -278,10 +280,15 @@ function startOp(payload, conversationId, model, now) {
   if (!tool && event === "beforeReadFile") tool = "Read";
   if (!tool && event === "beforeTabFileRead") tool = "TabRead";
   if (!tool && event === "afterTabFileEdit") tool = "TabWrite";
-  // beforeMCPExecution often sends a bare server tool name; normalize so
-  // category/verb match preToolUse's `MCP:<tool>` form and activity.mcp works.
-  if (tool && (event === "beforeMCPExecution" || event === "afterMCPExecution")) {
+  // Normalize MCP names from beforeMCP* and preToolUse (`mcp:…` / bare server tools).
+  if (
+    tool &&
+    (event === "beforeMCPExecution" ||
+      event === "afterMCPExecution" ||
+      /^mcp:/i.test(tool))
+  ) {
     if (!/^mcp:/i.test(tool)) tool = `MCP:${tool}`;
+    else tool = `MCP:${tool.slice(4)}`;
   }
   if (!tool) return null;
 
@@ -318,7 +325,7 @@ function targetOf(payload, tool) {
     return redactIfSecret(str(payload.subagent_type) ?? str(input?.subagent_type));
   }
 
-  if (String(tool).startsWith("MCP:")) return redactIfSecret(String(tool).slice(4));
+  if (/^mcp:/i.test(String(tool))) return redactIfSecret(String(tool).replace(/^mcp:/i, ""));
 
   if (tool === "Grep" || tool === "Glob") {
     const scope = str(input?.path);
@@ -347,6 +354,7 @@ function categoryFor(tool, event) {
   if (event === "afterAgentThought" || event === "stop") return "thinking";
   if (event === "beforeMCPExecution" || event === "afterMCPExecution") return "mcp";
   const t = String(tool).toLowerCase();
+  // Prefix only — match types.categoryForTool (not t.includes("mcp")).
   if (t.startsWith("mcp")) return "mcp";
   if (t === "shell" || t === "bash") return "shell";
   if (t.includes("tab")) return "tab";
@@ -367,6 +375,8 @@ function bashTarget(command) {
 
   const binary = tokens[0] ? basename(tokens[0]) : null;
   if (!binary || !/^[a-z0-9._-]+$/i.test(binary)) return null;
+  // Sole secret-shaped token must not become the presence target.
+  if (SECRETISH.test(binary)) return null;
 
   // Match util/sanitize safeCommandFragment: `npm token` / `gh secret` → binary only.
   if (SECRETISH.test(cleaned)) return binary;
@@ -414,10 +424,8 @@ function isTaskPlaceholder(op) {
 function reapStaleSubagents(operations, now) {
   return operations.filter((op) => {
     if (op.category === "tab") return now - op.since <= TAB_STALE_MS;
-    // Real kind:subagent Shell/Read must not vanish mid-run; only kind:subagent Task rows age out.
-    if (op.kind === "subagent" && isTaskPlaceholder(op)) {
-      return now - op.since <= SUBAGENT_STALE_MS;
-    }
+    // Real kind:subagent Shell/Read must not vanish mid-run. All Task placeholders age out.
+    if (isTaskPlaceholder(op)) return now - op.since <= SUBAGENT_STALE_MS;
     return true;
   });
 }
@@ -498,8 +506,10 @@ function upsert(list, op) {
 }
 
 function pathFor(conversationId) {
-  const safe = conversationId.replace(/[^A-Za-z0-9_-]/g, "");
-  return safe ? join(sessionsDir(), `${safe}.json`) : null;
+  // Hash the raw id so distinct ids cannot collide after stripping punctuation,
+  // and so all-punctuation ids still get a stable file (never silently skip writes).
+  const digest = createHash("sha256").update(conversationId).digest("hex").slice(0, 32);
+  return join(sessionsDir(), `${digest}.json`);
 }
 
 function read(conversationId) {

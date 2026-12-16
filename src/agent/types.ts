@@ -49,7 +49,8 @@ export function categoryForTool(tool: string | null | undefined, event?: string)
   if (event === "beforeMCPExecution" || event === "afterMCPExecution") return "mcp";
   if (!tool) return "other";
   const t = tool.toLowerCase();
-  if (t.startsWith("mcp:") || t.includes("mcp")) return "mcp";
+  // Prefix only — matches bridge.mjs categoryFor (not includes("mcp")).
+  if (t.startsWith("mcp")) return "mcp";
   if (t === "shell" || t === "bash") return "shell";
   // Match bridge.mjs: TabRead/TabWrite answer to activity.tab, not read/write.
   if (t.includes("tab")) return "tab";

@@ -11,6 +11,12 @@ import type { AgentOperation, CursorAgentLiveState } from "./types.js";
 
 export const AGENT_SIDECAR_VERSION = 1;
 
+function isValidOperation(value: unknown): value is AgentOperation {
+  if (!value || typeof value !== "object") return false;
+  const o = value as Record<string, unknown>;
+  return typeof o.id === "string" && typeof o.kind === "string" && typeof o.since === "number";
+}
+
 export interface AgentSidecar {
   readonly version: number;
   readonly conversationId: string;
@@ -38,7 +44,9 @@ export function parseAgentSidecar(raw: unknown): AgentSidecar | null {
   if (o.version !== AGENT_SIDECAR_VERSION) return null;
   if (typeof o.conversationId !== "string" || !o.conversationId) return null;
   if (typeof o.startedAt !== "number" || typeof o.updatedAt !== "number") return null;
-  const operations = Array.isArray(o.operations) ? (o.operations as AgentOperation[]) : [];
+  const operations = Array.isArray(o.operations)
+    ? (o.operations.filter(isValidOperation) as AgentOperation[])
+    : [];
   return {
     version: AGENT_SIDECAR_VERSION,
     conversationId: o.conversationId,
@@ -158,10 +166,16 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   for (const family of groups.values()) {
     const presence = familyPresence(family, now);
     const score = Math.max(...family.map((s) => s.updatedAt));
+    const primaryId = family.map((s) => s.conversationId).sort()[0] ?? "";
+    const bestPrimaryId = best.map((s) => s.conversationId).sort()[0] ?? "";
     if (
       presence > bestPresence ||
       (presence === bestPresence && score > bestScore) ||
-      (presence === bestPresence && score === bestScore && family.length > best.length)
+      (presence === bestPresence && score === bestScore && family.length > best.length) ||
+      (presence === bestPresence &&
+        score === bestScore &&
+        family.length === best.length &&
+        primaryId < bestPrimaryId)
     ) {
       bestPresence = presence;
       bestScore = score;
@@ -262,9 +276,10 @@ export function reapStaleSubagents(
 ): AgentOperation[] {
   return operations.filter((op) => {
     if (op.category === "tab") return now - op.since <= tabTtlMs;
-    // Real kind:subagent Shell/Read must not vanish mid-run; only kind:subagent Task rows age out
-    // (background Tasks often skip subagentStop). Keep kind:main Task for long delegations.
-    if (op.kind === "subagent" && isTaskPlaceholder(op)) return now - op.since <= ttlMs;
+    // Real kind:subagent Shell/Read must not vanish mid-run. All Task placeholders
+    // (main or sub) age out — background Tasks often skip stop and would otherwise
+    // hold "delegating…" until the 6h sidecar TTL.
+    if (isTaskPlaceholder(op)) return now - op.since <= ttlMs;
     return true;
   });
 }
@@ -272,13 +287,16 @@ export function reapStaleSubagents(
 /**
  * Keep sidecars in the active workspace folder, plus linked workers whose parent
  * (transitively) belongs — workers often have null/foreign cwd.
+ * No folder → nothing (sidecars are global; never adopt every project's Agent).
  */
 export function filterAgentSidecarsForWorkspace(
   sidecars: readonly AgentSidecar[],
   folder: string | undefined,
 ): AgentSidecar[] {
-  if (!folder) return [...sidecars];
+  if (!folder) return [];
   const byId = new Map(sidecars.map((s) => [s.conversationId, s]));
+  // Missing cwd is not "every workspace" (same as Claude). Bridge should set cwd
+  // from workspace_roots; null-cwd roots stay invisible rather than leak cross-project.
   const rooted = new Set(
     sidecars.filter((s) => belongsTo(s.cwd, folder)).map((s) => s.conversationId),
   );

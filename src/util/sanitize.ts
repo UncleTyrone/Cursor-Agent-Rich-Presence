@@ -26,6 +26,8 @@ export function safeCommandFragment(command: string | null | undefined): string 
     while (tokens.length > 0 && ENV_ASSIGN.test(tokens[0]!)) tokens.shift();
     const binary = basename(tokens[0] ?? "");
     if (!binary || !/^[a-z0-9._-]+$/i.test(binary)) return null;
+    // Sole secret-shaped token (e.g. sk-live-…) must not become the target.
+    if (SECRETISH.test(binary)) return null;
     return binary;
   }
 

@@ -1,6 +1,7 @@
 /**
- * Pure Cursor Agent hook → sidecar fragment logic.
- * The CLI entry (`hooks/cursor-agent/bridge.mjs`) and unit tests both use this.
+ * Pure Cursor Agent hook → sidecar fragment logic for unit tests and the CLI
+ * harness. Production Cursor installs `hooks/cursor-agent/bridge.mjs` (keep
+ * behavior in parity with that file — tests here do not cover the installed hook).
  */
 
 import { basename, redactIfSecret, safeCommandFragment } from "../util/sanitize.js";
@@ -201,8 +202,14 @@ function operationFromStart(
     (event === "subagentStart" ? "Task" : null) ??
     (event === "beforeTabFileRead" ? "TabRead" : null) ??
     (event === "afterTabFileEdit" ? "TabWrite" : null);
-  if (tool && (event === "beforeMCPExecution" || event === "afterMCPExecution")) {
+  if (
+    tool &&
+    (event === "beforeMCPExecution" ||
+      event === "afterMCPExecution" ||
+      /^mcp:/i.test(tool))
+  ) {
     if (!/^mcp:/i.test(tool)) tool = `MCP:${tool}`;
+    else tool = `MCP:${tool.slice(4)}`;
   }
   if (!tool && event !== "beforeReadFile") return null;
 

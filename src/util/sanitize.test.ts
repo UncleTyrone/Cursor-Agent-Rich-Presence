@@ -23,6 +23,10 @@ describe("safeCommandFragment", () => {
     assert.equal(safeCommandFragment("gh secret set FOO"), "gh");
   });
 
+  it("nulls a command that is only a secret-shaped token", () => {
+    assert.equal(safeCommandFragment("sk-live-abc123"), null);
+  });
+
   it("returns null for empty", () => {
     assert.equal(safeCommandFragment(""), null);
     assert.equal(safeCommandFragment(null), null);

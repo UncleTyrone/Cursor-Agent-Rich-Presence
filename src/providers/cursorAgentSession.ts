@@ -9,8 +9,10 @@ import {
   filterAgentSidecarsForWorkspace,
   isAgentSidecarLive,
   mergeLiveSidecars,
+  parseAgentSidecar,
   readAgentSidecars,
   sidecarToLive,
+  type AgentSidecar,
 } from "../agent/sidecar.js";
 import { debounce } from "../util/throttle.js";
 import { log } from "../log.js";
@@ -116,23 +118,31 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     }
     this.openWatcher();
 
-    const folder = this.workspacePath();
-    const now = Date.now();
-    const live = [];
-    for (const sidecar of readAgentSidecars(this.dir)) {
-      if (!isAgentSidecarLive(sidecar, now)) continue;
-      live.push(sidecar);
+    try {
+      const folder = this.workspacePath();
+      const now = Date.now();
+      const live: AgentSidecar[] = [];
+      for (const sidecar of readAgentSidecars(this.dir)) {
+        if (!isAgentSidecarLive(sidecar, now)) continue;
+        live.push(sidecar);
+      }
+      // Keep parent-linked workers even when their cwd is null/outside the folder.
+      const lives = filterAgentSidecarsForWorkspace(live, folder);
+      const merged = mergeLiveSidecars(lives, now);
+      this.store.patch({ cursorAgentLive: merged ? sidecarToLive(merged, now) : null });
+      this.store.flush();
+    } catch (error) {
+      // Corrupt sidecar ops must not freeze the sweep / suppress heuristic forever.
+      log.debug(`agent sidecar scan failed: ${String(error)}`);
     }
-    // Keep parent-linked workers even when their cwd is null/outside the folder.
-    const lives = filterAgentSidecarsForWorkspace(live, folder);
-
-    const merged = mergeLiveSidecars(lives, now);
-    this.store.patch({ cursorAgentLive: merged ? sidecarToLive(merged, now) : null });
-    this.store.flush();
   }
 
-  /** Drop leftover sidecars so a later scan cannot revive stale Agent presence. */
+  /**
+   * Drop leftover sidecars for *this* workspace only. The sessions dir is shared
+   * across Cursor windows — never wipe another window's live Agent files.
+   */
   private clearSidecarFiles(): void {
+    const folder = this.workspacePath();
     let names: string[];
     try {
       names = fs.readdirSync(this.dir);
@@ -140,9 +150,29 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
       return;
     }
     for (const name of names) {
-      if (!name.endsWith(".json") && !name.endsWith(".json.lock")) continue;
+      if (!name.endsWith(".json")) continue;
+      const full = path.join(this.dir, name);
+      let sidecar: AgentSidecar | null = null;
       try {
-        fs.unlinkSync(path.join(this.dir, name));
+        sidecar = parseAgentSidecar(JSON.parse(fs.readFileSync(full, "utf8")));
+      } catch {
+        // Unreadable/corrupt — safe to remove for this window's hygiene.
+      }
+      if (sidecar) {
+        if (folder) {
+          if (filterAgentSidecarsForWorkspace([sidecar], folder).length === 0) continue;
+        } else if (sidecar.cwd) {
+          // No folder open: only clear null-cwd leftovers, not other projects.
+          continue;
+        }
+      }
+      try {
+        fs.unlinkSync(full);
+      } catch {
+        // best-effort
+      }
+      try {
+        fs.unlinkSync(`${full}.lock`);
       } catch {
         // best-effort
       }

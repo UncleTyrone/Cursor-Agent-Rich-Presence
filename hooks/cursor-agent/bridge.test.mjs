@@ -3,7 +3,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, after } from "node:test";
-import { applyPayload, isPermissionEvent, sanitizeSubagentId, targetOf } from "./bridge.mjs";
+import {
+  applyPayload,
+  isPermissionEvent,
+  pathFor,
+  sanitizeSubagentId,
+  targetOf,
+} from "./bridge.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "c2d-agent-"));
 process.env.CURSOR2DISCORD_STATE_DIR = dir;
@@ -11,6 +17,10 @@ process.env.CURSOR2DISCORD_STATE_DIR = dir;
 after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
+
+function readSidecar(conversationId) {
+  return JSON.parse(readFileSync(pathFor(conversationId), "utf8"));
+}
 
 describe("cursor agent bridge", () => {
   it("writes a shell op to a sidecar without a parent pid", () => {
@@ -27,7 +37,7 @@ describe("cursor agent bridge", () => {
       command: "npm test",
       cwd: "/w",
     });
-    const raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv1.json"), "utf8"));
+    const raw = readSidecar("conv1");
     assert.equal(raw.pid, null);
     assert.equal(raw.operations[0].tool, "Shell");
     assert.equal(raw.operations[0].target, "npm test");
@@ -63,7 +73,7 @@ describe("cursor agent bridge", () => {
       tool_input: { file_path: "/w/b.ts" },
       cwd: "/w",
     });
-    const raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv2.json"), "utf8"));
+    const raw = readSidecar("conv2");
     assert.equal(raw.operations.length, 1);
     assert.equal(raw.operations[0].tool, "Write");
   });
@@ -81,7 +91,7 @@ describe("cursor agent bridge", () => {
       tool_input: { file_path: "/w/api_key.txt" },
       cwd: "/w",
     });
-    const raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv3.json"), "utf8"));
+    const raw = readSidecar("conv3");
     assert.equal(raw.operations[0].target, null);
   });
 
@@ -103,7 +113,7 @@ describe("cursor agent bridge", () => {
       conversation_id: "conv4",
       cwd: "/w",
     });
-    const raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv4.json"), "utf8"));
+    const raw = readSidecar("conv4");
     assert.equal(raw.operations[0].tool, "Shell");
     assert.equal(raw.operations[0].phase, "running");
   });
@@ -134,7 +144,7 @@ describe("cursor agent bridge", () => {
       conversation_id: "conv5",
       cwd: "/w",
     });
-    const raw = JSON.parse(readFileSync(join(dir, "agent-sessions", "conv5.json"), "utf8"));
+    const raw = readSidecar("conv5");
     assert.equal(raw.operations.length, 1);
     assert.equal(raw.operations[0].id, "conv5:main");
   });
@@ -164,6 +174,21 @@ describe("cursor agent bridge", () => {
       targetOf({ hook_event_name: "beforeShellExecution", command: "npm run build" }, "Shell"),
       "npm run",
     );
+    assert.equal(
+      targetOf({ hook_event_name: "beforeShellExecution", command: "sk-live-abc123" }, "Shell"),
+      null,
+    );
+  });
+
+  it("normalizes lowercase mcp: tools on preToolUse", () => {
+    assert.equal(targetOf({ hook_event_name: "preToolUse" }, "mcp:browser_navigate"), "browser_navigate");
+  });
+
+  it("uses stable hashed sidecar paths (no id collision / empty strip)", () => {
+    const a = pathFor("a.b:c");
+    const b = pathFor("a_b_c");
+    assert.notEqual(a, b);
+    assert.ok(pathFor("...!!!").endsWith(".json"));
   });
 
   it("removes the sidecar on sessionEnd", () => {
@@ -172,7 +197,7 @@ describe("cursor agent bridge", () => {
     }
     let missing = false;
     try {
-      readFileSync(join(dir, "agent-sessions", "conv1.json"));
+      readFileSync(pathFor("conv1"));
     } catch {
       missing = true;
     }

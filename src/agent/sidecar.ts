@@ -237,52 +237,77 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     return cluster.length > 1 ? cluster.flat() : [];
   };
 
-  if (toolBusy.length >= 1 && active.length > 1) {
-    // Explicit parent↔worker graphs stay one family — don't absorb a random
-    // other chat that also has a tool running in this workspace.
-    const linked = active.filter((f) => f.length > 1);
-    const singletons = active.filter((f) => f.length === 1);
-    // Co-spawned unlinked Task workers — membership is startedAt only.
-    // Include thinking-only peers so party size stays stable between tools.
+  // Quiet leftover Write/Read still rank as toolBusy. A brand-new chat that
+  // starts thinking after the party went quiet must not rejoin via startedAt
+  // clustering (same latch as empty spawnExtras, mid-turn edition).
+  const toolBusyLastActive =
+    toolBusy.length > 0
+      ? Math.max(...toolBusy.flatMap((f) => f.map((s) => s.updatedAt)))
+      : 0;
+  const leftoversQuiet =
+    toolBusy.length > 0 && now - toolBusyLastActive >= PARTY_QUIET_CLEAR_MS;
+  const postQuietActive = leftoversQuiet
+    ? active.filter((f) => {
+        if (toolBusy.includes(f)) return false;
+        const maxStarted = Math.max(...f.map((s) => s.startedAt));
+        return maxStarted >= toolBusyLastActive + PARTY_QUIET_CLEAR_MS;
+      })
+    : [];
 
-    if (linked.length > 0) {
-      // Prefer a linked family that still has real tools; fall back to any linked.
-      const linkedTool = linked.filter((f) => familyPresence(f, now) >= 2);
-      const linkedBest = pickBestFamily(linkedTool.length > 0 ? linkedTool : linked, now);
-      const linkedLatest = Math.max(...linkedBest.map((s) => s.startedAt));
-      const extras = singletons.filter((f) => {
-        const s = f[0]!;
-        return Math.abs(linkedLatest - s.startedAt) <= PARALLEL_SPAWN_MS;
-      });
-      best = extras.length > 0 ? [...linkedBest, ...extras.flat()] : linkedBest;
-    } else {
-      // Anchor spawn window on running-tool families so an old parent chat with
-      // a stray Shell does not pull in (or push out) the Task worker party.
-      const anchor = clusterBySpawn(toolBusy);
+  const pickFromPool = (
+    poolTool: readonly (readonly AgentSidecar[])[],
+    poolActive: readonly (readonly AgentSidecar[])[],
+  ): AgentSidecar[] => {
+    if (poolTool.length >= 1 && poolActive.length > 1) {
+      const linked = poolActive.filter((f) => f.length > 1);
+      const singletons = poolActive.filter((f) => f.length === 1);
+      if (linked.length > 0) {
+        const linkedTool = linked.filter((f) => familyPresence(f, now) >= 2);
+        const linkedBest = pickBestFamily(linkedTool.length > 0 ? linkedTool : linked, now);
+        const linkedLatest = Math.max(...linkedBest.map((s) => s.startedAt));
+        const linkedLastActive = Math.max(...linkedBest.map((s) => s.updatedAt));
+        const linkedQuiet = now - linkedLastActive >= PARTY_QUIET_CLEAR_MS;
+        const extras = singletons.filter((f) => {
+          const s = f[0]!;
+          if (Math.abs(linkedLatest - s.startedAt) > PARALLEL_SPAWN_MS) return false;
+          // Same post-quiet gate for linked leftovers + new empty/thinking chat.
+          if (
+            linkedQuiet &&
+            familyPresence(f, now) < 2 &&
+            s.startedAt >= linkedLastActive + PARTY_QUIET_CLEAR_MS
+          ) {
+            return false;
+          }
+          return true;
+        });
+        return extras.length > 0 ? [...linkedBest, ...extras.flat()] : linkedBest;
+      }
+      const anchor = clusterBySpawn(poolTool);
       const anchorStarts =
         anchor.length > 0
           ? anchor.map((s) => s.startedAt)
-          : toolBusy.map((f) => Math.max(...f.map((s) => s.startedAt)));
+          : poolTool.map((f) => Math.max(...f.map((s) => s.startedAt)));
       const freshestToolStart = Math.max(...anchorStarts);
-      const clustered = active.filter((f) => {
+      const clustered = poolActive.filter((f) => {
         const maxStarted = Math.max(...f.map((s) => s.startedAt));
         return Math.abs(freshestToolStart - maxStarted) <= PARALLEL_SPAWN_MS;
       });
-      best =
-        clustered.length > 1
-          ? clustered.flat()
-          : pickBestFamily(toolBusy, now);
+      return clustered.length > 1 ? clustered.flat() : pickBestFamily(poolTool, now);
     }
-  } else if (toolBusy.length === 1) {
-    best = toolBusy[0]!;
-  } else if (active.length > 1) {
-    // All peers mid-turn thinking (no running tools) — keep the co-spawned
-    // party. pickBestFamily alone collapsed to 1 agent and quiet-clear then
-    // flashed Editing while parallel agents were still generating.
-    const clustered = clusterBySpawn(active);
-    best = clustered.length > 0 ? clustered : pickBestFamily(active, now);
+    if (poolTool.length === 1) return [...poolTool[0]!];
+    if (poolActive.length > 1) {
+      const clustered = clusterBySpawn(poolActive);
+      return clustered.length > 0 ? clustered : pickBestFamily(poolActive, now);
+    }
+    return pickBestFamily(poolActive.length > 0 ? poolActive : families, now);
+  };
+
+  if (postQuietActive.length > 0) {
+    // Ignore finished leftovers; select among the newer chat(s) only.
+    const postTool = postQuietActive.filter((f) => familyPresence(f, now) >= 2);
+    best = pickFromPool(postTool, postQuietActive);
   } else {
-    best = pickBestFamily(families, now);
+    best = pickFromPool(toolBusy, active);
   }
   if (best.length === 0) return null;
 
@@ -303,12 +328,22 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       ) {
         continue;
       }
-      // Empty new Agent chats must not join a leftover party that already went
-      // quiet — that re-latched stale Write via pendingEmptyPeer for ~15s.
-      // Co-spawned empties start while the party is still (or just) active.
+      // Empty / thinking-only newcomers must not join a leftover party that
+      // already went quiet — that re-latched stale Write (and mid-turn thinking
+      // demotions) for ~15s. Co-spawned peers start while the party is active.
       if (
-        familyPresence(f, now) === 0 &&
+        familyPresence(f, now) < 2 &&
         maxStarted >= bestLastActive + PARTY_QUIET_CLEAR_MS
+      ) {
+        continue;
+      }
+      // Symmetric: quiet leftover tool peers must not latch onto a newer chat
+      // that we already preferred over them (post-quiet thinking / tools).
+      const fLastActive = Math.max(...f.map((s) => s.updatedAt));
+      const bestEarliestStart = Math.min(...best.map((s) => s.startedAt));
+      if (
+        now - fLastActive >= PARTY_QUIET_CLEAR_MS &&
+        maxStarted < bestEarliestStart
       ) {
         continue;
       }

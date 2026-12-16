@@ -912,6 +912,66 @@ describe("mergeLiveSidecars", () => {
     );
   });
 
+  it("THE BUG: unrelated mid-turn thinking must not latch a finished party's leftovers", () => {
+    // Same finished parallel party as the empty sessionStart case, but the new
+    // chat is already thinking. startedAt clustering (not spawnExtras) used to
+    // absorb it, demote leftover Write via hasFreshBusyPeer, and show partyCount
+    // 3 with the old primary's demoted thinking instead of the new chat alone.
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 10_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          category: "write",
+          since: now - 8_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 9_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: "Read",
+          category: "read",
+          since: now - 7_000,
+        }),
+      ],
+    });
+    const newChat = side({
+      conversationId: "new-chat",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 500,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "new-chat:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+          since: now - 400,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([writer, searcher, newChat], now);
+    assert.ok(merged, "new chat mid-turn thinking must stay visible");
+    assert.equal(merged.conversationId, "new-chat");
+    assert.equal(merged.partyCount, 1, "finished leftovers must not inflate partyCount");
+    assert.ok(merged.operations.every((o) => o.phase === "thinking" || o.category === "thinking"));
+    assert.equal(merged.operations.some((o) => o.tool === "Write" || o.tool === "Read"), false);
+  });
+
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {
     const busy = side({
       conversationId: "busy",

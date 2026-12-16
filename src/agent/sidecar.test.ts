@@ -198,6 +198,104 @@ describe("mergeLiveSidecars", () => {
     assert.equal(merged.conversationId, "busy");
   });
 
+  it("treats kind:subagent Shell/Read as real tools, not Task placeholders", () => {
+    const workers = side({
+      conversationId: "workers",
+      startedAt: now - 60_000,
+      updatedAt: now - 1_000,
+      operations: [
+        op({ id: "workers:main", tool: "Task", category: "task" }),
+        op({
+          id: "workers:sub:shell",
+          kind: "subagent",
+          tool: "Shell",
+          category: "shell",
+          target: "npm test",
+        }),
+        op({
+          id: "workers:sub:read",
+          kind: "subagent",
+          tool: "Read",
+          category: "read",
+          target: "sidecar.ts",
+        }),
+      ],
+    });
+    const peer = side({
+      conversationId: "peer",
+      startedAt: now,
+      updatedAt: now,
+      operations: [op({ id: "peer:main", tool: "Grep", category: "search" })],
+    });
+    // Worker tools outrank a fresher lone main tool only when presence ties — here both rank 2,
+    // so fresher peer wins; workers must still count as rank 2 (not lose to empty).
+    const vsEmpty = mergeLiveSidecars(
+      [
+        workers,
+        side({ conversationId: "empty", updatedAt: now, operations: [] }),
+      ],
+      now,
+    );
+    assert.ok(vsEmpty);
+    assert.equal(vsEmpty.conversationId, "workers");
+    assert.ok(vsEmpty.operations.some((o) => o.id === "workers:sub:shell"));
+    assert.ok(vsEmpty.operations.some((o) => o.id === "workers:sub:read"));
+    assert.equal(vsEmpty.operations.some((o) => o.tool === "Task"), false);
+
+    const vsPeer = mergeLiveSidecars([workers, peer], now);
+    assert.ok(vsPeer);
+    assert.equal(vsPeer.conversationId, "peer");
+  });
+
+  it("drops leftover Task placeholders when the family is idle", () => {
+    const parent = side({
+      conversationId: "parent",
+      startedAt: now - 5_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "parent:main",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          category: "task",
+        }),
+        op({
+          id: "parent:think",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+        op({
+          id: "parent:sub:done",
+          kind: "subagent",
+          tool: "Task",
+          category: "task",
+        }),
+      ],
+    });
+    const child = side({
+      conversationId: "child",
+      parentConversationId: "parent",
+      startedAt: now - 1_000,
+      updatedAt: now - 100,
+      operations: [
+        op({
+          id: "child:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([parent, child], now);
+    assert.ok(merged);
+    assert.equal(merged.operations.some((o) => o.tool === "Task"), false);
+    assert.equal(merged.operations.length, 1);
+    assert.equal(merged.operations[0]?.id, "parent:think");
+  });
+
   it("prefers a busy family over a fresher empty sessionStart", () => {
     const busy = side({
       conversationId: "busy",

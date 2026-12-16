@@ -85,6 +85,11 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
   };
 }
 
+/** Task / subagentStart placeholders — not real tool work. kind:subagent alone is not enough; workers mark Shell/Read as kind:subagent too. */
+function isTaskPlaceholder(o: AgentOperation): boolean {
+  return o.tool === "Task" || o.category === "task";
+}
+
 /**
  * Presence rank for family selection: 2 = running/worker tools, 1 = thinking,
  * 0 = empty. Thinking must beat a fresher empty sessionStart so stop→thinking
@@ -96,8 +101,8 @@ function familyPresence(family: readonly AgentSidecar[], now: number): number {
     for (const o of reapStaleSubagents(s.operations, now)) {
       // Tab is not Agent work — rank 0 so it never displaces thinking/tools.
       if (o.category === "tab") continue;
-      // Task / kind:subagent are placeholders — same tier as thinking, below real tools.
-      if (o.tool === "Task" || o.kind === "subagent") {
+      // Task placeholders share thinking's tier; real tools (incl. kind:subagent Shell) are 2.
+      if (isTaskPlaceholder(o)) {
         rank = Math.max(rank, 1);
       } else if (o.phase === "running" || (o.tool != null && o.phase !== "thinking")) {
         rank = Math.max(rank, 2);
@@ -132,7 +137,7 @@ function familyKey(s: AgentSidecar, byId: Map<string, AgentSidecar>): string {
  * parent id. Merge via explicit parent links (transitive), including siblings
  * whose parent sidecar is gone. Never guess same-cwd orphans.
  * Prefer running work, then thinking, over a fresher empty sessionStart.
- * Drop parent `kind:"subagent"` rows when real child sidecars exist.
+ * Drop Task placeholders when real child/worker tools exist; keep kind:subagent Shell/Read.
  */
 export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number = Date.now()): AgentSidecar | null {
   if (sidecars.length === 0) return null;
@@ -172,13 +177,12 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       return !p || p === s.conversationId;
     }) ?? sorted[0];
   if (!primary) return null;
-  // Real tool work (not Task placeholders / thinking / Tab) — then strip noise.
+  // Real tool work includes kind:subagent Shell/Read — only Task placeholders are noise.
   const hasRealToolWork = sorted.some((s) =>
     reapStaleSubagents(s.operations, now).some(
       (o) =>
         o.category !== "tab" &&
-        o.tool !== "Task" &&
-        o.kind !== "subagent" &&
+        !isTaskPlaceholder(o) &&
         (o.phase === "running" || (o.tool != null && o.phase !== "thinking")),
     ),
   );
@@ -189,9 +193,8 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
     for (const op of s.operations) {
+      if (isTaskPlaceholder(op)) continue;
       if (hasRealToolWork) {
-        if (op.kind === "subagent") continue;
-        if (op.tool === "Task") continue;
         if (op.phase === "thinking" || op.category === "thinking") continue;
       } else if (
         (op.phase === "thinking" || op.category === "thinking") &&

@@ -108,11 +108,17 @@ export const PARALLEL_CLUSTER_MS = 3_000;
  */
 export const PARALLEL_SPAWN_MS = 15_000;
 /**
- * No hook traffic this long ⇒ abandon leftover Write/Read/Grep (not shells).
- * Task workers often skip `stop`, so hasRunning alone stuck Discord on the last
- * file tool for 25–90s. Must stay above intentional between-tool sleeps (~8s).
+ * No hook traffic this long ⇒ sidecar not live (except long Shells).
+ * Task workers often skip `stop`. Must stay above between-tool sleeps (~8s).
  */
 export const AGENT_ABANDONED_RUNNING_MS = 20_000;
+/**
+ * Whole merged party quiet this long ⇒ strip leftover Write/Read/thinking and
+ * return null (editing). Same-hash reaffirmation of a dead Read was wiping
+ * deferred Editing every scan. Live Shells are kept so Start-Sleep gaps do not
+ * flash Editing mid-parallel-run.
+ */
+export const PARTY_QUIET_CLEAR_MS = 2_000;
 
 function pickBestFamily(
   families: readonly (readonly AgentSidecar[])[],
@@ -312,6 +318,29 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       ops.set(op.id, op);
     }
   }
+
+  let operations = reapStaleSubagents([...ops.values()], now);
+  // Party finished (no hooks from anyone) but Task workers left phase:running
+  // Write/Read on disk. Re-emitting that card same-hash-cleared deferred Editing
+  // every scan. Strip abandoned *file* tools when the whole party is quiet; keep
+  // Shell (between-tool sleeps) and mid-turn thinking.
+  const partyQuiet = now - updatedAt > PARTY_QUIET_CLEAR_MS;
+  if (partyQuiet) {
+    operations = operations.filter(
+      (o) => o.phase !== "running" || isShellRunningOp(o),
+    );
+    const stillBusy = operations.some(
+      (o) =>
+        o.category !== "tab" &&
+        !isTaskPlaceholder(o) &&
+        (o.phase === "running" ||
+          o.phase === "thinking" ||
+          o.category === "thinking" ||
+          (o.tool != null && o.phase !== "thinking")),
+    );
+    if (!stillBusy) return null;
+  }
+
   return {
     version: AGENT_SIDECAR_VERSION,
     conversationId: primary.conversationId,
@@ -326,7 +355,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     model,
     startedAt: primary.startedAt,
     updatedAt,
-    operations: reapStaleSubagents([...ops.values()], now),
+    operations,
   };
 }
 

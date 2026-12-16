@@ -6,6 +6,7 @@ import {
   filterAgentSidecarsForWorkspace,
   isAgentSidecarLive,
   mergeLiveSidecars,
+  PARTY_QUIET_CLEAR_MS,
   reapStaleSubagents,
   RUNNING_READ_STALE_MS,
   RUNNING_TOOL_STALE_MS,
@@ -420,6 +421,84 @@ describe("mergeLiveSidecars", () => {
     );
     assert.ok(merged.operations.some((o) => o.id === "ba41689b:main"));
     assert.ok(merged.operations.some((o) => o.id === "41b3c606:main"));
+  });
+
+  it("THE BUG: party quiet leftover Write/Read must clear to null (not latch Editing away)", () => {
+    // After all Task workers finish without stop, disk still has phase:running
+    // Read/Write. Re-emitting that card same-hash-cleared deferred Editing.
+    const writer = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 10_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          verb: "writing",
+          target: "agent1-b.ts",
+          category: "write",
+          since: now - 30_000,
+        }),
+      ],
+    });
+    const searcher = side({
+      conversationId: "searcher",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 9_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "searcher:main",
+          tool: "Read",
+          verb: "reading",
+          target: "agent1-a.ts",
+          category: "read",
+          since: now - 25_000,
+        }),
+      ],
+    });
+    assert.equal(mergeLiveSidecars([writer, searcher], now), null);
+  });
+
+  it("keeps a live Shell when the party is quiet (between-tool sleep)", () => {
+    const shell = side({
+      conversationId: "shell",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 5_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "shell:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now - 5_000,
+        }),
+      ],
+    });
+    const leftover = side({
+      conversationId: "writer",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 4_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "writer:main",
+          tool: "Write",
+          category: "write",
+          since: now - 10_000,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([shell, leftover], now);
+    assert.ok(merged);
+    assert.equal(merged.operations.length, 1);
+    assert.equal(merged.operations[0]?.tool, "Shell");
   });
 
   it("THE BUG: party must not drop co-spawned workers during between-tool sleeps", () => {

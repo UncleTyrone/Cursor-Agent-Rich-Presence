@@ -136,7 +136,7 @@ describe("mergeLiveSidecars", () => {
       startedAt: now - 60_000,
       updatedAt: now,
       operations: [
-        op({ id: "parent:main" }),
+        op({ id: "parent:main", tool: "Task", category: "task" }),
         op({
           id: "parent:sub:w1",
           kind: "subagent",

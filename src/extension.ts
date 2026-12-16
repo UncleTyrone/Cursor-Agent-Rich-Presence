@@ -106,7 +106,12 @@ class Runtime implements vscode.Disposable {
       this.statusBar,
       this.leadership,
       this.store.onDidChange(() => this.publish()),
-      this.client.onStateChange((state) => this.renderStatusBar(state)),
+      this.client.onStateChange((state) => {
+        this.renderStatusBar(state);
+        // Auto-reconnect only flushes pending/deferred (usually empty). Restore
+        // from the Store like manual reconnect / leadership reclaim do.
+        if (state === "connected") this.publish();
+      }),
       this.leadership.onChange(() => this.onLeadershipChange()),
       onConfigChange((config) => this.reconfigure(config)),
     );

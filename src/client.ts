@@ -234,6 +234,9 @@ export class DiscordClient implements vscode.Disposable {
 
   private handleDrop(reason: string): void {
     if (this.disposed) return;
+    // Intentional disconnect() clears applicationId first — do not tear down
+    // again or schedule reconnect from a late setActivity rejection.
+    if (!this.applicationId) return;
 
     const wasConnected = this.state === "connected";
     if (this.flushTimer) clearTimeout(this.flushTimer);
@@ -299,6 +302,15 @@ export class DiscordClient implements vscode.Disposable {
 
   async disconnect(): Promise<void> {
     this.clearTimers();
+    // Drop applicationId before waiting/teardown so a late setActivity reject
+    // cannot scheduleReconnect after disable / ignored workspace / leadership loss.
+    this.applicationId = undefined;
+    // Wait out in-flight RPC (parity with clearNow) so its catch does not race.
+    const deadline = Date.now() + RATE_LIMIT_MS + 1_000;
+    while (this.inFlight && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    this.inFlight = false;
     this.teardownSocket();
     this.pending = undefined;
     this.deferred = undefined;
@@ -306,7 +318,6 @@ export class DiscordClient implements vscode.Disposable {
     // Same as handleDrop: Discord drops the card on teardown; a stale clock
     // delays the first presence after reconnect / toggle / appId change.
     this.lastSentAt = 0;
-    this.inFlight = false;
     this.setState("disconnected");
   }
 

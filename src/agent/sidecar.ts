@@ -308,7 +308,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       // Co-spawned empties start while the party is still (or just) active.
       if (
         familyPresence(f, now) === 0 &&
-        maxStarted > bestLastActive + PARTY_QUIET_CLEAR_MS
+        maxStarted >= bestLastActive + PARTY_QUIET_CLEAR_MS
       ) {
         continue;
       }

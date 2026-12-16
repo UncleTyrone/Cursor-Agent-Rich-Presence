@@ -232,7 +232,10 @@ export class DiscordClient implements vscode.Disposable {
     this.inFlight = false;
     this.teardownSocket();
     this.setState("disconnected");
+    // Clear rate-limit clock too — after reconnect Discord's card is gone and
+    // a stale lastSentAt would delay the restore for up to RATE_LIMIT_MS.
     this.lastSentHash = undefined;
+    this.lastSentAt = 0;
 
     if (wasConnected) log.warn(`disconnected from Discord: ${reason}`);
     else log.debug(`connect failed: ${reason}`);

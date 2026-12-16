@@ -759,6 +759,36 @@ describe("mergeLiveSidecars", () => {
     );
   });
 
+  it("THE BUG: multi-agent mid-turn thinking must not flash Editing after quiet gap", () => {
+    // Three agents only thinking, hooks quiet >PARTY_QUIET_CLEAR_MS. Solo-only
+    // mid-turn keep returned null → Editing + dropped "3 agents" mid-reply.
+    const thinker = (id: string, startedAgo: number) =>
+      side({
+        conversationId: id,
+        parentConversationId: null,
+        cwd: "/w",
+        startedAt: now - PARALLEL_SPAWN_MS - startedAgo,
+        updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+        operations: [
+          op({
+            id: `${id}:main`,
+            tool: null,
+            verb: "thinking",
+            phase: "thinking",
+            category: "thinking",
+            since: now - PARTY_QUIET_CLEAR_MS - 500,
+          }),
+        ],
+      });
+    const merged = mergeLiveSidecars(
+      [thinker("a", 10_000), thinker("b", 9_000), thinker("c", 8_000)],
+      now,
+    );
+    assert.ok(merged, "quiet mid-turn thinkers must stay on Discord");
+    assert.equal(merged.partyCount, 3);
+    assert.ok(merged.operations.every((o) => o.phase === "thinking" || o.category === "thinking"));
+  });
+
   it("THE BUG: 1 agent → Editing instead of 2 — empty spawn peer joins party", () => {
     // Co-spawned searcher sessionStart'd with no tools yet. Old merge ignored it
     // (presence 0), quiet-cleared writer → Editing instead of "2 agents".

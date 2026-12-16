@@ -120,9 +120,10 @@ export const PARALLEL_SPAWN_MS = 15_000;
  */
 export const AGENT_ABANDONED_RUNNING_MS = 20_000;
 /**
- * Whole merged party quiet this long ⇒ strip leftover Write/Read/thinking and
- * return null (editing). Live Shells stay (between-tool sleep). A lone mid-turn
- * thinker with no leftover file tools also stays — models think >2s without hooks.
+ * Whole merged party quiet this long ⇒ strip leftover Write/Read and return
+ * null (editing). Live Shells stay (between-tool sleep). Mid-turn thinking with
+ * no leftover file tools also stays (solo or parallel) — models think >2s
+ * without hooks; a solo-only keep flashed Editing on multi-agent replies.
  */
 export const PARTY_QUIET_CLEAR_MS = 2_000;
 
@@ -274,6 +275,12 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     }
   } else if (toolBusy.length === 1) {
     best = toolBusy[0]!;
+  } else if (active.length > 1) {
+    // All peers mid-turn thinking (no running tools) — keep the co-spawned
+    // party. pickBestFamily alone collapsed to 1 agent and quiet-clear then
+    // flashed Editing while parallel agents were still generating.
+    const clustered = clusterBySpawn(active);
+    best = clustered.length > 0 ? clustered : pickBestFamily(active, now);
   } else {
     best = pickBestFamily(families, now);
   }
@@ -371,10 +378,11 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   // those peers + kept thinkingAlive → Discord hung on "3 agents" ~5–10s.
   //
   // Fix: when the whole party is quiet, only an in-flight Shell keeps it
-  // (between-tool sleep). Leftover Write/Read/thinking clear to editing.
-  // Exception: a lone mid-turn thinker (no leftover file tools) must stay —
-  // LLMs think >2s without hooks; do not flash Editing mid-reply.
-  // Mid-spawn empty/lone peers still get a brief keep so Editing does not flash.
+  // (between-tool sleep). Leftover Write/Read clear to editing.
+  // Exception: mid-turn thinking with no leftover file tools must stay for
+  // every agent in the party — LLMs think >2s without hooks; a solo-only gate
+  // flashed Editing and dropped "N agents" while parallel agents were still
+  // mid-reply. Mid-spawn empty/lone peers still get a brief keep.
   const pendingEmptyPeer = sidecars.some(
     (s) =>
       now - s.startedAt <= PARALLEL_SPAWN_MS && familyPresence([s], now) === 0,
@@ -382,15 +390,22 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   const aloneInSpawnWindow =
     sorted.length === 1 && now - (sorted[0]?.startedAt ?? 0) <= PARALLEL_SPAWN_MS;
   const partyQuiet = now - updatedAt > PARTY_QUIET_CLEAR_MS;
+  let quietMidTurnThinkers = 0;
   if (partyQuiet) {
     operations = operations.filter((o) => isShellRunningOp(o));
     if (operations.length === 0) {
-      const midTurnThinker =
-        sorted.length === 1 &&
-        !hasRealToolWork &&
-        reapStaleSubagents(sorted[0]!.operations, now).some(isThinkingOp);
-      if (midTurnThinker) {
-        operations = reapStaleSubagents(sorted[0]!.operations, now).filter(isThinkingOp);
+      const thinkingSidecars = !hasRealToolWork
+        ? sorted.filter((s) =>
+            reapStaleSubagents(s.operations, now).some(isThinkingOp),
+          )
+        : [];
+      if (thinkingSidecars.length > 0) {
+        quietMidTurnThinkers = thinkingSidecars.length;
+        // One thinking headline (prefer primary / freshest); partyCount keeps N.
+        const source =
+          thinkingSidecars.find((s) => s.conversationId === thinkingSourceId) ??
+          thinkingSidecars[0]!;
+        operations = reapStaleSubagents(source.operations, now).filter(isThinkingOp);
       } else if (pendingEmptyPeer || aloneInSpawnWindow) {
         const keep =
           sorted
@@ -409,12 +424,14 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     }
   }
 
-  // Quiet party size = live Shells only (or the mid-turn/spawn keep above).
-  // Never count quiet leftover Write/Read/thinking peers — that was the hang.
+  // Quiet party size = live Shells, else mid-turn thinkers, else spawn keep.
+  // Never count quiet leftover Write/Read peers — that was the hang.
   const partyCount = partyQuiet
     ? sorted.filter((s) =>
         reapStaleSubagents(s.operations, now).some(isShellRunningOp),
-      ).length || (operations.length > 0 ? 1 : 0)
+      ).length ||
+      quietMidTurnThinkers ||
+      (operations.length > 0 ? 1 : 0)
     : sorted.filter(
         (s) =>
           familyPresence([s], now) >= 1 ||

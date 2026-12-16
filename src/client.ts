@@ -303,6 +303,9 @@ export class DiscordClient implements vscode.Disposable {
     this.pending = undefined;
     this.deferred = undefined;
     this.lastSentHash = undefined;
+    // Same as handleDrop: Discord drops the card on teardown; a stale clock
+    // delays the first presence after reconnect / toggle / appId change.
+    this.lastSentAt = 0;
     this.inFlight = false;
     this.setState("disconnected");
   }

@@ -103,10 +103,19 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 /**
  * Is there anything on line 2 that came from the session, rather than from the
  * machine? Uptime alone is not worth a line.
+ *
+ * Parallel Task agents often have no sessionTitle and no token snapshot — only
+ * `{claudeOpsSummary}` ("3 agents"). Treating that as "nothing Claude-specific"
+ * used to swap the whole state line for the editing template (`{workspace} —
+ * {branch}`), so Discord rotated Write/Bash/Read targets but line 2 stayed
+ * "Cursor2Discord — main". Any busy concurrent row keeps the Claude state
+ * template so the count (and party) stay visible.
  */
 function hasClaudeDetail(snapshot: Snapshot, config: Config): boolean {
   const live = snapshot.claudeLive;
   if (!live) return false;
+  // Busy ops are Claude-specific even with a blank title/token strip.
+  if (claudeConcurrentOps(live).length > 0) return true;
   if (live.sessionTitle && config.privacy.mode !== "hideWorkspace" && config.privacy.mode !== "minimal") {
     return true;
   }

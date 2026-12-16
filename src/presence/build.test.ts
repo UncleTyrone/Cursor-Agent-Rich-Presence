@@ -79,11 +79,25 @@ describe("claude code payload", () => {
     assert.equal(build(s, config)!.details, "Claude Code — writing x.ts");
   });
 
-  it("borrows the editing line when a session has no title and no tokens", () => {
-    // The plugin is installed but the token tier isn't — line 2 would be empty.
+  it("keeps agent count on line 2 when a busy session has no title and no tokens", () => {
+    // Screenshots: details rotated Claude tools but state was "Cursor2Discord — main"
+    // because hasClaudeDetail ignored {claudeOpsSummary} and borrowed editing.
     const s = snapshot({
       editor: editor(),
       claudeLive: live({ sessionTitle: null, tokens: null }),
+    });
+    assert.equal(build(s, config)!.state, "1 agent — up 0m");
+  });
+
+  it("borrows the editing line when an idle Claude session has no title and no tokens", () => {
+    const s = snapshot({
+      editor: editor(),
+      claudeLive: live({
+        sessionTitle: null,
+        tokens: null,
+        activity: null,
+        concurrent: [],
+      }),
     });
     assert.equal(build(s, config)!.state, "my-project — main");
   });
@@ -159,6 +173,53 @@ describe("payload under privacy modes", () => {
         activity.details === "Claude Code — running a command sleep",
       activity.details,
     );
+  });
+
+  it("THE BUG: parallel Claude without title/tokens still shows N agents (not workspace)", () => {
+    // Live Claude Task agents often omit sessionTitle + tokens. hasClaudeDetail
+    // used to treat that as empty and replace state with editing's
+    // "{workspace} — {branch}", so Discord rotated Claude targets but never
+    // said "3 agents".
+    const s = snapshot({
+      editor: editor(),
+      claudeLive: live({
+        sessionTitle: null,
+        tokens: null,
+        activity: {
+          tool: "Edit",
+          verb: "editing",
+          target: "agent1-b.ts",
+          since: now - 1_000,
+        },
+        concurrent: [
+          {
+            sessionId: "writer",
+            tool: "Edit",
+            verb: "editing",
+            target: "agent1-b.ts",
+            since: now - 1_000,
+          },
+          {
+            sessionId: "searcher",
+            tool: "Grep",
+            verb: "searching",
+            target: null,
+            since: now - 500,
+          },
+          {
+            sessionId: "shell",
+            tool: "Write",
+            verb: "writing",
+            target: "agent3.ts",
+            since: now,
+          },
+        ],
+      }),
+    });
+    const activity = build(s, config)!;
+    assert.ok(activity.state?.includes("3 agents"), activity.state);
+    assert.ok(!activity.state?.startsWith("my-project"), activity.state);
+    assert.deepEqual(activity.party?.size, [3, 3]);
   });
 
   it("drops a Claude target matching ignoredFiles", () => {

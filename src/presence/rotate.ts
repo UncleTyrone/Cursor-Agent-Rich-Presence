@@ -5,6 +5,10 @@
  * over background reads, then the freshest op in that tier. Equal-priority
  * peers that started together still rotate so true parallel writers share
  * airtime — but a stale Read never cycles in while a Write is live.
+ *
+ * Across rotation ticks, prefer a *different* status fingerprint than the
+ * previous tick (verb + target). Sleep→sleep with a file edit available is
+ * wasted airtime; only repeat the same headline when every live op matches.
  */
 
 import type { ActivityCategory } from "../agent/types.js";
@@ -14,6 +18,8 @@ export interface Rotatable {
   readonly since: number;
   readonly category?: ActivityCategory;
   readonly tool?: string | null;
+  readonly verb?: string | null;
+  readonly target?: string | null;
 }
 
 /** Higher = more worth showing on the Discord card. */
@@ -62,14 +68,27 @@ export function operationPriority(op: Rotatable): number {
 }
 
 /**
+ * What Discord actually shows for this op — used to skip duplicate headlines
+ * when rotating (two "running a command sleep" rows look identical).
+ */
+export function statusFingerprint(op: Rotatable): string {
+  const verb = (op.verb ?? "").trim().toLowerCase();
+  const tool = (op.tool ?? "").trim().toLowerCase();
+  const category = (op.category ?? "").trim().toLowerCase();
+  const target = (op.target ?? "").trim().toLowerCase();
+  const head = verb || tool || category || "working";
+  return `${head}|${target}`;
+}
+
+/**
  * Highest priority tier wins; within that tier the newest op wins.
  * Rotation only among same-priority ops whose `since` values fall in the same
  * interval bucket (true parallel starts) — never across read vs write.
  */
-export function focusOperation<T extends Rotatable>(
+function pickFocus<T extends Rotatable>(
   operations: readonly T[],
   now: number,
-    intervalMs: number = 5_000,
+  intervalMs: number,
 ): T | null {
   if (operations.length === 0) return null;
   if (operations.length === 1) return operations[0]!;
@@ -99,6 +118,39 @@ export function focusOperation<T extends Rotatable>(
 
   const step = Math.max(0, Math.floor(now / Math.max(1, intervalMs)));
   return peers[step % peers.length]!;
+}
+
+/**
+ * Rotate focus, skipping statuses that match the previous tick whenever a
+ * different verb/target is available among live ops.
+ */
+export function focusOperation<T extends Rotatable>(
+  operations: readonly T[],
+  now: number,
+  intervalMs: number = 5_000,
+): T | null {
+  if (operations.length === 0) return null;
+  if (operations.length === 1) return operations[0]!;
+
+  const interval = Math.max(1, intervalMs);
+  const step = Math.max(0, Math.floor(now / interval));
+  // Bound history: fingerprint cycles are short; full-day step loops are waste.
+  const start = Math.max(0, step - Math.max(operations.length * 3, 12));
+
+  let prevFp: string | null = null;
+  let chosen: T | null = null;
+  for (let s = start; s <= step; s++) {
+    const t = s * interval;
+    let pool: readonly T[] = operations;
+    if (prevFp !== null) {
+      const diverse = operations.filter((op) => statusFingerprint(op) !== prevFp);
+      // All agents share one headline (e.g. every shell is `sleep`) → allow repeat.
+      if (diverse.length > 0) pool = diverse;
+    }
+    chosen = pickFocus(pool, t, interval);
+    prevFp = chosen ? statusFingerprint(chosen) : null;
+  }
+  return chosen;
 }
 
 /** Discord `party.size` as [current, max]. Max is at least current. */

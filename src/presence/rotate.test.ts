@@ -57,6 +57,89 @@ describe("focusOperation", () => {
     assert.equal(focusOperation([a, b], 0, 5_000)?.id, "b");
     assert.equal(focusOperation([a, b], 5_000, 5_000)?.id, "b");
   });
+
+  it("THE BUG: does not rotate sleep→sleep when a file edit is also live", () => {
+    const sleepA = {
+      id: "sleep-a",
+      since: 100,
+      category: "shell" as const,
+      tool: "Bash",
+      verb: "running a command",
+      target: "sleep",
+    };
+    const sleepB = {
+      id: "sleep-b",
+      since: 101,
+      category: "shell" as const,
+      tool: "Bash",
+      verb: "running a command",
+      target: "sleep",
+    };
+    const write = {
+      id: "write",
+      since: 102,
+      category: "write" as const,
+      tool: "Write",
+      verb: "writing",
+      target: "agent1-a.ts",
+    };
+    // Tick 0: write wins on priority.
+    assert.equal(focusOperation([sleepA, sleepB, write], 0, 5_000)?.id, "write");
+    // Tick 1: must leave write for something else — not the other identical sleep.
+    const t1 = focusOperation([sleepA, sleepB, write], 5_000, 5_000)!;
+    assert.notEqual(t1.id, "write");
+    assert.equal(t1.target, "sleep");
+    // Tick 2: back to fresh info (the write), not the other sleep.
+    assert.equal(focusOperation([sleepA, sleepB, write], 10_000, 5_000)?.id, "write");
+  });
+
+  it("may repeat sleep when every live agent is sleeping", () => {
+    const a = {
+      id: "a",
+      since: 100,
+      tool: "Bash",
+      verb: "running a command",
+      target: "sleep",
+    };
+    const b = {
+      id: "b",
+      since: 101,
+      tool: "Bash",
+      verb: "running a command",
+      target: "sleep",
+    };
+    const c = {
+      id: "c",
+      since: 102,
+      tool: "Bash",
+      verb: "running a command",
+      target: "sleep",
+    };
+    assert.equal(focusOperation([a, b, c], 0, 5_000)?.target, "sleep");
+    assert.equal(focusOperation([a, b, c], 5_000, 5_000)?.target, "sleep");
+  });
+
+  it("rotates distinct write targets instead of sticking on one file", () => {
+    const a = {
+      id: "a",
+      since: 100,
+      tool: "Write",
+      verb: "writing",
+      target: "a.ts",
+      category: "write" as const,
+    };
+    const b = {
+      id: "b",
+      since: 101,
+      tool: "Write",
+      verb: "writing",
+      target: "b.ts",
+      category: "write" as const,
+    };
+    assert.equal(focusOperation([a, b], 0, 5_000)?.target, "b.ts");
+    assert.equal(focusOperation([a, b], 5_000, 5_000)?.target, "a.ts");
+    assert.equal(focusOperation([a, b], 10_000, 5_000)?.target, "b.ts");
+  });
 });
 
 describe("operationPriority", () => {

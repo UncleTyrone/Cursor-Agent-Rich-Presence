@@ -239,7 +239,8 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
 
   // Quiet leftover Write/Read still rank as toolBusy. Prefer chats that started
   // after those leftovers went quiet — including when the newcomer itself is
-  // now toolBusy (global max updatedAt must not flip the gate off).
+  // now toolBusy — but only when every legacy peer is quiet. A between-tool
+  // sleep on one co-spawned worker must not hand Discord to a newer chat.
   const quietToolBusy = toolBusy.filter(
     (f) => now - Math.max(...f.map((s) => s.updatedAt)) >= PARTY_QUIET_CLEAR_MS,
   );
@@ -247,7 +248,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     quietToolBusy.length > 0
       ? Math.max(...quietToolBusy.flatMap((f) => f.map((s) => s.updatedAt)))
       : 0;
-  const postQuietActive =
+  const postQuietCandidates =
     quietToolBusy.length > 0
       ? active.filter((f) => {
           if (quietToolBusy.includes(f)) return false;
@@ -255,6 +256,14 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
           return maxStarted >= quietLeftoverLastActive + PARTY_QUIET_CLEAR_MS;
         })
       : [];
+  const legacyActive = active.filter((f) => !postQuietCandidates.includes(f));
+  const legacyAllQuiet =
+    legacyActive.length > 0 &&
+    legacyActive.every(
+      (f) => now - Math.max(...f.map((s) => s.updatedAt)) >= PARTY_QUIET_CLEAR_MS,
+    );
+  const postQuietActive =
+    postQuietCandidates.length > 0 && legacyAllQuiet ? postQuietCandidates : [];
 
   const pickFromPool = (
     poolTool: readonly (readonly AgentSidecar[])[],

@@ -150,14 +150,12 @@ export function applyHookEvent(
   }
 
   if (event === "postToolUseFailure") {
-    // Never fall back to :main when the failure looks like a worker — same trap
-    // as subagentStop omitting subagent_id.
+    // Prefer an explicit subagent id. If this sidecar still has kind:"subagent"
+    // rows, retire one of those — never wipe :main on the parent. Worker
+    // sidecars that only have kind:"main" (missing subagent_id) clear :main.
     const sub = subagentOpId(conversationId, payload);
     if (sub) return { ...base, operations: base.operations.filter((o) => o.id !== sub) };
-    if (
-      payload.is_parallel_worker ||
-      (str(payload.subagent_type) && base.operations.some((o) => o.kind === "subagent"))
-    ) {
+    if (base.operations.some((o) => o.kind === "subagent")) {
       return { ...base, operations: removeOneSubagent(base.operations, payload) };
     }
     const id = `${conversationId}:main`;

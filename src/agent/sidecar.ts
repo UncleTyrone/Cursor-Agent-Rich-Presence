@@ -169,26 +169,32 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       return !p || p === s.conversationId;
     }) ?? sorted[0];
   if (!primary) return null;
-  const childIds = new Set(
-    best.filter((s) => s.conversationId !== primary.conversationId).map((s) => s.conversationId),
-  );
-  const childrenBusy = sorted.some(
-    (s) =>
-      s.conversationId !== primary.conversationId &&
-      familyPresence([s], now) >= 2,
-  );
   const ops = new Map<string, AgentOperation>();
   let updatedAt = primary.updatedAt;
   let model = primary.model;
   for (const s of sorted) {
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
+    // Any ancestor drops Task/thinking/subagent placeholders once a descendant
+    // is doing real work (covers A←B←C, not only the primary root).
+    const dropPlaceholders = sorted.some((desc) => {
+      if (desc.conversationId === s.conversationId) return false;
+      if (familyPresence([desc], now) < 2) return false;
+      let cur: AgentSidecar | undefined = desc;
+      const seen = new Set<string>();
+      while (cur?.parentConversationId && cur.parentConversationId !== cur.conversationId) {
+        if (cur.parentConversationId === s.conversationId) return true;
+        if (seen.has(cur.conversationId)) break;
+        seen.add(cur.conversationId);
+        cur = byId.get(cur.parentConversationId);
+      }
+      return false;
+    });
     for (const op of s.operations) {
-      if (s.conversationId === primary.conversationId && childIds.size > 0) {
-        // Real workers replace parent Task placeholders and stop→thinking noise.
+      if (dropPlaceholders) {
         if (op.kind === "subagent") continue;
-        if (childrenBusy && op.tool === "Task") continue;
-        if (childrenBusy && (op.phase === "thinking" || op.category === "thinking")) continue;
+        if (op.tool === "Task") continue;
+        if (op.phase === "thinking" || op.category === "thinking") continue;
       }
       ops.set(op.id, op);
     }

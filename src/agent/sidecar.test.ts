@@ -351,7 +351,15 @@ describe("mergeLiveSidecars", () => {
       parentConversationId: "a",
       startedAt: now - 2000,
       updatedAt: now - 100,
-      operations: [op({ id: "b:main", tool: "Read", category: "read" })],
+      operations: [
+        op({
+          id: "b:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
     });
     const c = side({
       conversationId: "c",
@@ -363,8 +371,9 @@ describe("mergeLiveSidecars", () => {
     const merged = mergeLiveSidecars([a, b, c], now);
     assert.ok(merged);
     assert.equal(merged.conversationId, "a");
-    assert.equal(merged.operations.length, 3);
+    assert.ok(merged.operations.some((o) => o.id === "a:main"));
     assert.ok(merged.operations.some((o) => o.id === "c:main"));
+    assert.equal(merged.operations.some((o) => o.id === "b:main"), false);
   });
 });
 

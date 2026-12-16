@@ -25,10 +25,8 @@ describe("applyToolHold", () => {
     let r = applyToolHold([op()], null, 1_000);
     assert.equal(r.hold?.ops[0]?.target, "a-write.ts");
 
-    // Real world: Grep ran and finished inside the debounce window. Sidecar now
-    // only has thinking (afterAgentThought). Hold still has Write.
-    // Discord must NOT keep saying "writing a-write.ts" — that is the bug the
-    // user saw on the first search.
+    // Real world: Write→Grep→thinking often finishes in <500ms. Sidecar now
+    // only has thinking; hold still has Write. Must not resurrect the Write.
     r = applyToolHold(
       [
         op({
@@ -37,11 +35,11 @@ describe("applyToolHold", () => {
           target: null,
           phase: "thinking",
           category: "thinking",
-          since: 1_800, // newer than the Write — a later tool cycle ended
+          since: 1_200, // 200ms after Write — still a later tool cycle
         }),
       ],
       r.hold,
-      1_900,
+      1_250,
     );
     assert.notEqual(
       r.operations[0]?.tool,

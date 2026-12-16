@@ -14,8 +14,12 @@ import { RATE_LIMIT_MS } from "./coalesce.js";
 
 export const TOOL_HOLD_MS = RATE_LIMIT_MS;
 
-/** Thinking within this of held.since = same tool just ended. Wider = stale. */
-export const SAME_TOOL_THINKING_MS = 500;
+/**
+ * Thinking within this of held.since = same tool just ended.
+ * Keep tight: Write→Grep→thinking often finishes well under 500ms, and a wider
+ * window resurrected the Write over the Grep we already missed.
+ */
+export const SAME_TOOL_THINKING_MS = 150;
 
 export interface ToolHold {
   readonly ops: readonly AgentOperation[];

@@ -6,6 +6,7 @@ import {
   isAgentSidecarLive,
   mergeLiveSidecars,
   reapStaleSubagents,
+  RUNNING_READ_STALE_MS,
   RUNNING_TOOL_STALE_MS,
   SUBAGENT_STALE_MS,
   TAB_STALE_MS,
@@ -680,7 +681,7 @@ describe("reapStaleSubagents", () => {
         verb: "reading",
         target: "build.test.ts",
         category: "read",
-        since: now - RUNNING_TOOL_STALE_MS - 1,
+        since: now - RUNNING_READ_STALE_MS - 1,
       }),
     ];
     assert.equal(reapStaleSubagents(ops, now).length, 0);
@@ -697,6 +698,27 @@ describe("reapStaleSubagents", () => {
       }),
     ];
     assert.equal(reapStaleSubagents(ops, now).length, 1);
+  });
+
+  it("keeps a write longer than a read of the same age", () => {
+    const age = RUNNING_READ_STALE_MS + 1;
+    const ops = [
+      op({
+        id: "r",
+        tool: "Read",
+        category: "read",
+        since: now - age,
+      }),
+      op({
+        id: "w",
+        tool: "Write",
+        category: "write",
+        since: now - age,
+      }),
+    ];
+    const kept = reapStaleSubagents(ops, now);
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0]?.id, "w");
   });
 });
 

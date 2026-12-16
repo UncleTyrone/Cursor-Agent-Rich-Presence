@@ -34,11 +34,11 @@ export const config: Config = {
     idle: { details: "Idle", state: "in {workspace}" },
     claudeCode: {
       details: "Claude Code — {claudeActivity}",
-      state: "{sessionTitle} · {tokenSummary} · up {cursorUptime}",
+      state: "{sessionTitle} — {tokenSummary} — up {cursorUptime}",
     },
     cursorAi: {
       details: "Cursor Agent — {agentActivity}",
-      state: "{agentOpsSummary} · {workspace} — {branch}",
+      state: "{agentOpsSummary} — {workspace} — {branch}",
     },
   },
   buttons: [],

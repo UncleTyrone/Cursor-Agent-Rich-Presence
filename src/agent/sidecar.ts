@@ -268,11 +268,15 @@ export const SUBAGENT_STALE_MS = 5 * 60 * 1000;
 /** Tab completions are momentary — do not hold Agent presence for 30m. */
 export const TAB_STALE_MS = 15_000;
 /**
- * Reads/greps/etc. finish in seconds. Abandoned Bugbot/subagent sessions often
- * skip `stop`/`postToolUse` and leave `phase:"running"` forever — Discord then
- * parks on "reading build.test.ts" while you are in a different chat.
+ * Writes/edits can sit on the card until the next tool. Abandoned Bugbot
+ * sessions often skip `stop`/`postToolUse` and leave `phase:"running"` forever.
  */
 export const RUNNING_TOOL_STALE_MS = 90_000;
+/**
+ * Reads/greps finish in seconds. A short TTL stops a stack of finished Reads
+ * from rotating through Discord while the agent has moved on to writing.
+ */
+export const RUNNING_READ_STALE_MS = 25_000;
 /** Shells can legitimately run for a long time without further hooks. */
 export const RUNNING_SHELL_STALE_MS = 30 * 60 * 1000;
 /** Legacy stop→thinking placeholders — do not hold the card. */
@@ -281,6 +285,17 @@ export const THINKING_STALE_MS = 30_000;
 function runningStaleLimitMs(op: AgentOperation): number {
   if (op.category === "shell" || op.tool === "Shell" || op.tool === "Bash") {
     return RUNNING_SHELL_STALE_MS;
+  }
+  if (
+    op.category === "read" ||
+    op.category === "search" ||
+    op.tool === "Read" ||
+    op.tool === "Grep" ||
+    op.tool === "Glob" ||
+    op.tool === "WebSearch" ||
+    op.tool === "WebFetch"
+  ) {
+    return RUNNING_READ_STALE_MS;
   }
   return RUNNING_TOOL_STALE_MS;
 }

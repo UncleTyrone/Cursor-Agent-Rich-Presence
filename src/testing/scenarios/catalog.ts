@@ -96,7 +96,7 @@ export const scenarios: Scenario[] = [
         },
         expect: "non-null",
         expectPartySize: [2, 2],
-        expectStateIncludes: "2 parallel ops",
+        expectStateIncludes: "2 ops",
       },
     ],
   },

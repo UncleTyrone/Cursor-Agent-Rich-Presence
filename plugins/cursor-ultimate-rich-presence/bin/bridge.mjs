@@ -412,9 +412,9 @@ function statusLineText(sidecar) {
     parts.push(`${sidecar.activity.verb}${sidecar.activity.target ? ` ${sidecar.activity.target}` : ""}`);
   }
   if (sidecar.tokens) {
-    parts.push(`${compact(sidecar.tokens.input + sidecar.tokens.output)} tok · ${sidecar.tokens.usedPercentage}% ctx`);
+    parts.push(`${compact(sidecar.tokens.input + sidecar.tokens.output)} tok — ${sidecar.tokens.usedPercentage}% ctx`);
   }
-  return parts.join("  ·  ");
+  return parts.join(" — ");
 }
 
 function compact(value) {

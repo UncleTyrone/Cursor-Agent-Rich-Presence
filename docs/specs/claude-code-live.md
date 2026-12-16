@@ -212,7 +212,7 @@ New template variables, usable in any template: `{tool}` `{target}` `{sessionTit
 Playing Cursor
 Claude Code — editing client.ts        details
 add rate limiting to the RPC client    state   (session title; falls back to {workspace} — {branch})
-[Opus · 15.5K in / 1.2K out · 8% ctx]  largeImageText, on hover
+[Opus — 15.5K in / 1.2K out — 8% ctx]  largeImageText, on hover
 2h 14m                                 timestamp, from startedAt
 ```
 

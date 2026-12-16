@@ -68,7 +68,7 @@ export function resolveVariables(
       : null;
 
   const opsSummary =
-    ops.length > 1 ? `${ops.length} parallel ops` : ops.length === 1 ? "1 agent op" : null;
+    ops.length > 1 ? `${ops.length} ops` : ops.length === 1 ? "1 op" : null;
 
   return {
     tool: activity?.tool ?? null,
@@ -94,7 +94,7 @@ export function resolveVariables(
     // Composed here for the same reason as `claudeActivity`: three variables
     // separated by punctuation would each need their own collapse rule.
     tokenSummary: tokens
-      ? `${compact(tokens.input)} in / ${compact(tokens.output)} out · ${tokens.usedPercentage}% ctx`
+      ? `${compact(tokens.input)} in / ${compact(tokens.output)} out — ${tokens.usedPercentage}% ctx`
       : null,
     // Discord renders one counting timer, which the Claude session owns. Both
     // durations are still wanted on the card, so they are also plain text.

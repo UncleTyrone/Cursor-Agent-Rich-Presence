@@ -119,7 +119,7 @@ function badgeHoverText(
   return file ? `Cursor — ${file}` : null;
 }
 
-/** `Opus · 15.5K in / 1.2K out · 8% ctx`, or null when there's nothing to say. */
+/** `Opus — 15.5K in / 1.2K out — 8% ctx`, or null when there's nothing to say. */
 function claudeHoverText(snapshot: Snapshot, config: Config): string | null {
   const live = snapshot.claudeLive;
   if (!live) return null;
@@ -130,7 +130,7 @@ function claudeHoverText(snapshot: Snapshot, config: Config): string | null {
     parts.push(`${compact(live.tokens.input)} in / ${compact(live.tokens.output)} out`);
     parts.push(`${live.tokens.usedPercentage}% ctx`);
   }
-  return parts.length > 0 ? parts.join(" · ") : null;
+  return parts.length > 0 ? parts.join(" — ") : null;
 }
 
 function agentHoverText(snapshot: Snapshot, config: Config): string | null {
@@ -144,7 +144,7 @@ function agentHoverText(snapshot: Snapshot, config: Config): string | null {
   const n = visibleOperations(snapshot, config).length;
   if (n > 1) parts.push(`${n} ops`);
   parts.push(live.source === "hooks" ? "hooks" : "heuristic");
-  return parts.join(" · ");
+  return parts.join(" — ");
 }
 
 function startFor(

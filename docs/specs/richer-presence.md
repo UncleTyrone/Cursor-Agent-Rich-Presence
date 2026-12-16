@@ -44,7 +44,7 @@ Cursor Ultimate Rich Presence — main  ← the editing fallback, because {sessi
 
 The card has four slots — two 128-byte lines, one timer, two hover strings — and the ask
 names six facts. They fit without contention once the budget is done honestly: line 2 at
-`Project status update · 72.0K in / 199 out · 7% ctx` is 50 of 128 bytes, so the chat title
+`Project status update — 72.0K in / 199 out — 7% ctx` is 50 of 128 bytes, so the chat title
 and the tokens are not actually competing.
 
 The gaps are the harder half. Rather than have the extension guess, the *plugin* stops
@@ -84,7 +84,7 @@ else. `durationMs` is already written by the statusline tier and already ignored
 
 | Variable | Value | Null when |
 |---|---|---|
-| `{tokenSummary}` | `72.0K in / 199 out · 7% ctx` | no tokens, or `showTokens: false` |
+| `{tokenSummary}` | `72.0K in / 199 out — 7% ctx` | no tokens, or `showTokens: false` |
 | `{contextPercent}` | existing | — |
 | `{cursorUptime}` | `3h 12m` | never |
 | `{claudeUptime}` | `1h 3m` | no live session |
@@ -97,7 +97,7 @@ number format. `{claudeActivity}` composition is unchanged apart from tolerating
 
 ```jsonc
 "templates.claudeCode.details": "Claude Code — {claudeActivity}",   // unchanged
-"templates.claudeCode.state":   "{sessionTitle} · {tokenSummary} · up {cursorUptime}",
+"templates.claudeCode.state":   "{sessionTitle} — {tokenSummary} — up {cursorUptime}",
 ```
 
 The `build.ts` fallback — "empty state ⇒ borrow the editing line" — stays, and now only
@@ -134,11 +134,11 @@ carrying a secret:
 ## Behavior
 
 - **Happy path.** Claude runs `Edit build.ts` → line 1 `Claude Code — editing build.ts`,
-  line 2 `Project status update · 72.0K in / 199 out · 7% ctx`, timer counting the session.
+  line 2 `Project status update — 72.0K in / 199 out — 7% ctx`, timer counting the session.
   Tool returns → line 1 **holds**. Next tool → line 1 updates. Turn ends → `Claude Code —
   thinking`.
 - **No token tier.** `{tokenSummary}` is null, the separator collapses, line 2 is the bare
-  title. No dangling `·`.
+  title. No dangling `—`.
 - **No plugin.** `claudeLive` is null, `terminal.ts` still yields the plain state, and every
   new variable resolves null. Identical to today.
 - **Old plugin, new extension.** `activity` still goes null on `PostToolUse`; the card
@@ -158,7 +158,7 @@ carrying a secret:
 Unit (`node:test`, no VS Code host):
 
 - `format` — `{tokenSummary}` composition and its null collapse in
-  `"{sessionTitle} · {tokenSummary}"`; `{cursorUptime}` / `{claudeUptime}` rounding
+  `"{sessionTitle} — {tokenSummary}"`; `{cursorUptime}` / `{claudeUptime}` rounding
 - `format` — null `tool` with a non-null verb renders `thinking`
 - `build` — golden payloads for: tool running, gap, thinking, no-token-tier, `minimal`
 - `bridge` — `targetOf` per tool, with a negative table: `curl -H "Authorization: Bearer x"`

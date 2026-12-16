@@ -236,7 +236,7 @@ describe("status line", () => {
       activity: { tool: null, verb: "thinking", target: null },
       tokens: { input: 72015, output: 199, usedPercentage: 7 },
     });
-    assert.equal(text, "Opus 5  ·  thinking  ·  72.2K tok · 7% ctx");
+    assert.equal(text, "Opus 5 — thinking — 72.2K tok — 7% ctx");
   });
 });
 

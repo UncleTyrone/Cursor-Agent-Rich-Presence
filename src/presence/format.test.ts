@@ -59,13 +59,13 @@ describe("claude live variables", () => {
 });
 
 describe("token summary and durations", () => {
-  const STATE = "{sessionTitle} · {tokenSummary} · up {cursorUptime}";
+  const STATE = "{sessionTitle} — {tokenSummary} — up {cursorUptime}";
 
   it("renders the shipped default line 2 in full", () => {
     const s = snapshot({ claudeLive: live(), sessionStartedAt: now - 3 * 3_600_000 - 12 * 60_000 });
     assert.equal(
       format(STATE, s, config, now),
-      "add rate limiting · 15.5K in / 1.2K out · 8% ctx · up 3h 12m",
+      "add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
     );
   });
 
@@ -76,20 +76,20 @@ describe("token summary and durations", () => {
 
   it("collapses to the title alone without the token tier", () => {
     const s = snapshot({ claudeLive: live({ tokens: null }), sessionStartedAt: now });
-    assert.equal(format("{sessionTitle} · {tokenSummary}", s, config, now), "add rate limiting");
+    assert.equal(format("{sessionTitle} — {tokenSummary}", s, config, now), "add rate limiting");
   });
 
   it("drops the summary when showTokens is off, leaving no dangling separator", () => {
     const s = snapshot({ claudeLive: live() });
     const off = { ...config, claudeCode: { ...config.claudeCode, showTokens: false } };
-    assert.equal(format("{sessionTitle} · {tokenSummary}", s, off, now), "add rate limiting");
+    assert.equal(format("{sessionTitle} — {tokenSummary}", s, off, now), "add rate limiting");
   });
 
   it("compacts thousands and millions, but not hundreds", () => {
     const s = snapshot({
       claudeLive: live({ tokens: { input: 2_400_000, output: 999, usedPercentage: 94 } }),
     });
-    assert.equal(format("{tokenSummary}", s, config, now), "2.4M in / 999 out · 94% ctx");
+    assert.equal(format("{tokenSummary}", s, config, now), "2.4M in / 999 out — 94% ctx");
   });
 
   it("renders a sub-hour uptime without an hours part", () => {
@@ -131,6 +131,43 @@ describe("cursor agent targets", () => {
       }),
     });
     assert.equal(format("{agentActivity}", s, config, now), "writing an image");
+  });
+
+  it("headlines a write even when older reads are still in the op list", () => {
+    const s = snapshot({
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          agentOp({
+            id: "c1:sub:r1",
+            kind: "subagent",
+            tool: "Read",
+            verb: "reading",
+            target: "old.ts",
+            category: "read",
+            since: now - 20_000,
+          }),
+          agentOp({
+            id: "c1:main",
+            tool: "Write",
+            verb: "writing",
+            target: "new.ts",
+            category: "write",
+            since: now - 1_000,
+          }),
+          agentOp({
+            id: "c1:sub:r2",
+            kind: "subagent",
+            tool: "Read",
+            verb: "reading",
+            target: "other.ts",
+            category: "read",
+            since: now,
+          }),
+        ],
+      }),
+    });
+    assert.equal(format("{agentActivity}", s, config, now), "writing new.ts");
   });
 });
 

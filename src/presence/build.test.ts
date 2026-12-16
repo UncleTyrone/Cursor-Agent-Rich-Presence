@@ -29,10 +29,10 @@ describe("claude code payload", () => {
     assert.deepEqual(build(base, config), {
       type: 0,
       details: "Claude Code — editing client.ts",
-      state: "add rate limiting · 15.5K in / 1.2K out · 8% ctx · up 3h 12m",
+      state: "add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
       startTimestamp: now,
       largeImageKey: `${ICON}/cursor.png`,
-      largeImageText: "Opus · 15.5K in / 1.2K out · 8% ctx",
+      largeImageText: "Opus — 15.5K in / 1.2K out — 8% ctx",
       smallImageKey: `${ICON}/claude.png`,
       smallImageText: "Cursor — build.ts",
     });
@@ -89,7 +89,7 @@ describe("payload under privacy modes", () => {
 
   it("minimal drops the title, leaving tokens — which name nothing", () => {
     const activity = build(s, { ...config, privacy: { ...config.privacy, mode: "minimal" } })!;
-    assert.equal(activity.state, "15.5K in / 1.2K out · 8% ctx · up 0m");
+    assert.equal(activity.state, "15.5K in / 1.2K out — 8% ctx — up 0m");
     assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
   });
 

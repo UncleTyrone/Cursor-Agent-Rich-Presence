@@ -285,8 +285,8 @@
         },
         "cursorUltimateRichPresence.templates.claudeCode.state": {
           "type": "string",
-          "default": "{sessionTitle} · {tokenSummary} · up {cursorUptime}",
-          "markdownDescription": "Line 2 during a Claude Code session. `{tokenSummary}` renders `72.0K in / 199 out · 7% ctx` and needs the token tier; `{cursorUptime}` and `{claudeUptime}` render `3h 12m`. Unresolved parts collapse their separators. Falls back to the editing line when the whole line resolves to nothing."
+          "default": "{sessionTitle} — {tokenSummary} — up {cursorUptime}",
+          "markdownDescription": "Line 2 during a Claude Code session. `{tokenSummary}` renders `72.0K in / 199 out — 7% ctx` and needs the token tier; `{cursorUptime}` and `{claudeUptime}` render `3h 12m`. Unresolved parts collapse their separators. Falls back to the editing line when the whole line resolves to nothing."
         },
         "cursorUltimateRichPresence.templates.cursorAi.details": {
           "type": "string",
@@ -295,7 +295,7 @@
         },
         "cursorUltimateRichPresence.templates.cursorAi.state": {
           "type": "string",
-          "default": "{agentOpsSummary} · {workspace} — {branch}",
+          "default": "{agentOpsSummary} — {workspace} — {branch}",
           "markdownDescription": "Line 2 during Cursor Agent activity. `{agentOpsSummary}` shows parallel op counts."
         },
         "cursorUltimateRichPresence.buttons": {

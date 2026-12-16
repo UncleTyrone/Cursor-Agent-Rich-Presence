@@ -73,6 +73,8 @@ class Runtime implements vscode.Disposable {
   private cursorAi!: CursorAiProvider;
   private suppressed = false;
   private lastBlocked: string | undefined = "";
+  /** Skip leadership-loss disconnect so shutdown can clearNow while still connected. */
+  private shuttingDown = false;
 
   constructor(private readonly context: vscode.ExtensionContext) {
     this.config = readConfig();
@@ -177,7 +179,9 @@ class Runtime implements vscode.Disposable {
     }
 
     if (blocked) {
-      void this.client.disconnect();
+      // During shutdown, release() sets leader=false and would disconnect here
+      // before clearNow — leaving stale Discord presence when no successor.
+      if (!this.shuttingDown) void this.client.disconnect();
       return;
     }
 
@@ -286,11 +290,16 @@ class Runtime implements vscode.Disposable {
    * Hand off cleanly on window close: drop the lock, and only clear the
    * presence if no other live window picks it up — otherwise the successor's
    * payload is about to arrive and clearing would blink.
+   *
+   * Must clear while still connected: release() fires leadership loss →
+   * applyEnablement would disconnect first, and clearNow would no-op.
    */
   async shutdown(): Promise<void> {
+    this.shuttingDown = true;
     const wasLeader = this.leadership.isLeader;
     const succeeded = wasLeader ? await this.leadership.release() : true;
     if (wasLeader && !succeeded) await this.client.clearNow();
+    await this.client.disconnect();
     this.dispose();
   }
 

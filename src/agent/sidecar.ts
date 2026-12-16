@@ -169,7 +169,16 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       return !p || p === s.conversationId;
     }) ?? sorted[0];
   if (!primary) return null;
-  const familyBusy = sorted.some((s) => familyPresence([s], now) >= 2);
+  // Real tool work (not Task placeholders / thinking / Tab) — then strip noise.
+  const hasRealToolWork = sorted.some((s) =>
+    reapStaleSubagents(s.operations, now).some(
+      (o) =>
+        o.category !== "tab" &&
+        o.tool !== "Task" &&
+        o.kind !== "subagent" &&
+        (o.phase === "running" || (o.tool != null && o.phase !== "thinking")),
+    ),
+  );
   const ops = new Map<string, AgentOperation>();
   let updatedAt = primary.updatedAt;
   let model = primary.model;
@@ -177,9 +186,7 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     updatedAt = Math.max(updatedAt, s.updatedAt);
     if (s.model) model = s.model;
     for (const op of s.operations) {
-      // Once anyone in the family is doing real work, drop Task placeholders and
-      // thinking (including finished sibling workers) so party/focus stay busy.
-      if (familyBusy) {
+      if (hasRealToolWork) {
         if (op.kind === "subagent") continue;
         if (op.tool === "Task") continue;
         if (op.phase === "thinking" || op.category === "thinking") continue;

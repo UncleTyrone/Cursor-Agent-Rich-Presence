@@ -1,11 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import {
-  applyClaudePartyLatch,
-  CLAUDE_PARTY_DIP_MS,
-  mergeClaudeLive,
-  type ClaudeSidecarLike,
-} from "./claudeMerge.js";
+import { mergeClaudeLive, type ClaudeSidecarLike } from "./claudeMerge.js";
 
 const now = 1_000_000;
 const folder = "D:/Projects/Cursor2Discord";
@@ -373,9 +368,50 @@ describe("mergeClaudeLive", () => {
     });
     const live = mergeClaudeLive([parent], folder, [], now, staleMs);
     assert.ok(live);
-    // 3 Task slots own party size; focus still lists all busy tool rows (incl. sleep).
+    // 3 Task slots own party size while parent is still busy.
     assert.equal(live.partyCount, 3);
-    assert.equal(live.concurrent.length, 4);
+    assert.equal(live.concurrent.length, 3);
+  });
+
+  it("THE BUG: leftover Task delegating after agents gone must not stick Claude", () => {
+    const parent = side({
+      sessionId: "ide-parent",
+      pid: null,
+      runtime: "ide",
+      cwd: folder,
+      updatedAt: now,
+      activity: null,
+      operations: {
+        toolu_writer: {
+          id: "toolu_writer",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 3_000,
+        },
+        toolu_searcher: {
+          id: "toolu_searcher",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 2_000,
+        },
+        toolu_shell: {
+          id: "toolu_shell",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: "general-purpose",
+          since: now - 1_000,
+        },
+      },
+    });
+    const live = mergeClaudeLive([parent], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.partyCount, 0);
+    assert.equal(live.concurrent.length, 0);
   });
 
   it("THE BUG: mid-spawn must keep 3 agents while only 1 subagent has hooked", () => {
@@ -660,64 +696,5 @@ describe("mergeClaudeLive", () => {
     assert.ok(live);
     assert.equal(live.concurrent.length, 1);
     assert.equal(live.concurrent[0]?.sessionId, "here");
-  });
-});
-
-describe("applyClaudePartyLatch", () => {
-  it("THE BUG: mid-run 3→1 blip must keep showing 3 until dip sustains", () => {
-    let latch = applyClaudePartyLatch("w", 1, now, null).latch;
-    latch = applyClaudePartyLatch("w", 2, now + 100, latch).latch;
-    const at3 = applyClaudePartyLatch("w", 3, now + 200, latch);
-    assert.equal(at3.count, 3);
-
-    // Transient collapse (sidecar rewrite) — hold peak.
-    const dip = applyClaudePartyLatch("w", 1, now + 500, at3.latch);
-    assert.equal(dip.count, 3, "must not flash 1 agent mid-run");
-
-    // Recovers before dip window — still 3.
-    const back = applyClaudePartyLatch("w", 3, now + 1_000, dip.latch);
-    assert.equal(back.count, 3);
-  });
-
-  it("allows 3→2→1 after the lower count is sustained (wrap-up)", () => {
-    let state = applyClaudePartyLatch("w", 3, now, null);
-    assert.equal(state.count, 3);
-
-    state = applyClaudePartyLatch("w", 2, now + 100, state.latch);
-    assert.equal(state.count, 3, "hold through first moment of wrap-up");
-
-    state = applyClaudePartyLatch(
-      "w",
-      2,
-      now + 100 + CLAUDE_PARTY_DIP_MS,
-      state.latch,
-    );
-    assert.equal(state.count, 2, "accept sustained drop to 2");
-
-    state = applyClaudePartyLatch("w", 1, now + 200 + CLAUDE_PARTY_DIP_MS, state.latch);
-    assert.equal(state.count, 2);
-
-    state = applyClaudePartyLatch(
-      "w",
-      1,
-      now + 200 + CLAUDE_PARTY_DIP_MS * 2,
-      state.latch,
-    );
-    assert.equal(state.count, 1);
-  });
-
-  it("holds peak through a raw-0 blip; clears only after sustained empty", () => {
-    const peaked = applyClaudePartyLatch("w", 3, now, null);
-    const blip = applyClaudePartyLatch("w", 0, now + 50, peaked.latch);
-    assert.equal(blip.count, 3, "must not recount from empty mid-run");
-
-    const cleared = applyClaudePartyLatch(
-      "w",
-      0,
-      now + 50 + CLAUDE_PARTY_DIP_MS,
-      blip.latch,
-    );
-    assert.equal(cleared.count, 0);
-    assert.equal(cleared.latch, null);
   });
 });

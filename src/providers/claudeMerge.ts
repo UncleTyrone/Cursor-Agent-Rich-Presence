@@ -14,63 +14,6 @@ import type { ClaudeConcurrentActivity, ClaudeLiveState } from "../state.js";
 
 /** Null-cwd Task agents must update near a busy rooted sibling — not IDE_STALE alone. */
 export const CLAUDE_ORPHAN_CLUSTER_MS = 15_000;
-/**
- * How long a *lower* raw party count must persist before Discord accepts the
- * drop. Sidecar rewrites / half-reads briefly show 1 while 3 agents still run
- * (3→1→3 flap). Real wrap-up stays low past this window → 3→2→1 is allowed.
- */
-export const CLAUDE_PARTY_DIP_MS = 5_000;
-
-/** High-water latch so mid-run dips do not shrink Discord party size. */
-export interface ClaudePartyLatch {
-  readonly key: string;
-  readonly count: number;
-  readonly pending: number | null;
-  readonly pendingSince: number;
-}
-
-/**
- * Hold the peak party size through transient dips (including raw 0 / null
- * merges). Only release after a sustained lower count — never instant-clear
- * on a single empty scan (that caused 3→1→2→3 recounts).
- */
-export function applyClaudePartyLatch(
-  key: string,
-  raw: number,
-  now: number,
-  prev: ClaudePartyLatch | null,
-  dipMs: number = CLAUDE_PARTY_DIP_MS,
-): { count: number; latch: ClaudePartyLatch | null } {
-  if (!prev || prev.key !== key) {
-    if (raw <= 0) return { count: 0, latch: null };
-    return {
-      count: raw,
-      latch: { key, count: raw, pending: null, pendingSince: 0 },
-    };
-  }
-
-  if (raw >= prev.count && raw > 0) {
-    return {
-      count: raw,
-      latch: { key, count: raw, pending: null, pendingSince: 0 },
-    };
-  }
-
-  // raw < peak (including 0) — hold peak until the dip is sustained.
-  const pendingSince = prev.pending === raw ? prev.pendingSince : now;
-  if (now - pendingSince < dipMs) {
-    return {
-      count: prev.count,
-      latch: { key, count: prev.count, pending: raw, pendingSince },
-    };
-  }
-
-  if (raw <= 0) return { count: 0, latch: null };
-  return {
-    count: raw,
-    latch: { key, count: raw, pending: null, pendingSince: 0 },
-  };
-}
 
 export interface ClaudeSidecarOperation {
   readonly id: string;
@@ -113,14 +56,17 @@ export function isClaudeActivityBusy(
   return activity.verb === "thinking" || activity.verb === "responding";
 }
 
-/** Busy if primary activity or any per-agent / per-tool operation is live. */
+/**
+ * Busy if primary activity or a real agent/tool op is live.
+ * Leftover Task "delegating…" rows alone are NOT busy — those stuck Discord
+ * on 3 agents after workers finished.
+ */
 export function isClaudeSidecarBusy(s: ClaudeSidecarLike): boolean {
   if (isClaudeActivityBusy(s.activity)) return true;
-  const raw = s.operations;
-  if (!raw || typeof raw !== "object") return false;
-  return Object.values(raw).some(
-    (o) => !!o && typeof o.verb === "string" && isClaudeActivityBusy(o),
-  );
+  const busy = busyOps(s);
+  if (busy.some((o) => o.kind === "agent")) return true;
+  if (busy.some((o) => !isTaskDelegatingOp(o))) return true;
+  return false;
 }
 
 function isTaskDelegatingOp(o: ClaudeSidecarOperation): boolean {
@@ -244,18 +190,18 @@ function busyOps(s: ClaudeSidecarLike): ClaudeSidecarOperation[] {
 
 /**
  * How many parallel slots this sidecar represents.
- * Task placeholders stay for the whole run — party = max(agents, tasks) so
- * Discord never drops 3→2 when the third agent is still only a Task row
- * (or 2 agents have hooked and one Task remains).
+ * While agents are live: max(agents, Task placeholders) so mid-spawn stays at N.
+ * After agents are gone: ignore leftover Task "delegating…" rows (return to editing).
  */
 export function claudeSidecarPartySlots(s: ClaudeSidecarLike): number {
   const busy = busyOps(s);
-  if (busy.length > 0) {
-    const agents = busy.filter((o) => o.kind === "agent").length;
-    const tasks = busy.filter((o) => o.kind !== "agent" && isTaskDelegatingOp(o)).length;
-    if (agents > 0 || tasks > 0) return Math.max(agents, tasks);
-    return busy.length;
-  }
+  const agents = busy.filter((o) => o.kind === "agent").length;
+  const tasks = busy.filter((o) => o.kind !== "agent" && isTaskDelegatingOp(o)).length;
+  const other = busy.filter((o) => o.kind !== "agent" && !isTaskDelegatingOp(o)).length;
+  if (agents > 0) return Math.max(agents, tasks);
+  // Mid-spawn: parent still busy and only Task rows exist so far.
+  if (tasks > 0 && isClaudeActivityBusy(s.activity)) return tasks;
+  if (other > 0) return other;
   return isClaudeActivityBusy(s.activity) ? 1 : 0;
 }
 
@@ -264,15 +210,24 @@ export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentAct
   const busy = busyOps(s);
   if (busy.length > 0) {
     const agents = busy.filter((o) => o.kind === "agent");
-    // Focus/rotation prefers real agent rows; party size uses claudeSidecarPartySlots.
-    const focus = agents.length > 0 ? agents : busy;
-    return focus.map((o) => ({
-      sessionId: `${s.sessionId}:${o.id}`,
-      tool: o.tool,
-      verb: o.verb,
-      target: o.target,
-      since: o.since || s.updatedAt,
-    }));
+    const tasks = busy.filter((o) => o.kind !== "agent" && isTaskDelegatingOp(o));
+    const other = busy.filter((o) => o.kind !== "agent" && !isTaskDelegatingOp(o));
+    // Prefer agents; Task placeholders only while still spawning (activity busy).
+    const focus =
+      agents.length > 0
+        ? agents
+        : tasks.length > 0 && isClaudeActivityBusy(s.activity)
+          ? tasks
+          : other;
+    if (focus.length > 0) {
+      return focus.map((o) => ({
+        sessionId: `${s.sessionId}:${o.id}`,
+        tool: o.tool,
+        verb: o.verb,
+        target: o.target,
+        since: o.since || s.updatedAt,
+      }));
+    }
   }
   if (!isClaudeActivityBusy(s.activity)) return [];
   const a = s.activity!;

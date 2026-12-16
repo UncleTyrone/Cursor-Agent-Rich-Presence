@@ -150,11 +150,38 @@ describe("activity lifecycle", () => {
     assert.equal(out.activity.verb, "running a command");
   });
 
-  it("parent Stop clears activity but keeps agent/Task operations", () => {
+  it("parent Stop clears activity + Task placeholders; keeps agent rows", () => {
     // Old clear:true wiped parallel agent rows → Discord recounted 1→2→3.
+    // clearTasks drops "delegating…" so Discord can return to editing.
     const out = fromHook({ ...base, hook_event_name: "Stop" });
     assert.equal(out.activity, null);
-    assert.equal(out.operationPatch, undefined);
+    assert.deepEqual(out.operationPatch, { clearTasks: true });
+  });
+
+  it("clearTasks keeps agent rows and drops Task placeholders", () => {
+    const ops = applyOperationPatch(
+      {
+        toolu_t: {
+          id: "toolu_t",
+          kind: "tool",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          target: null,
+          since: 1,
+        },
+        agent_w: {
+          id: "agent_w",
+          kind: "agent",
+          tool: "Write",
+          verb: "writing",
+          target: "a.ts",
+          since: 2,
+        },
+      },
+      { clearTasks: true },
+    );
+    assert.equal(ops.toolu_t, undefined);
+    assert.equal(ops.agent_w.kind, "agent");
   });
 
   it("subagent Stop removes only that agent row", () => {

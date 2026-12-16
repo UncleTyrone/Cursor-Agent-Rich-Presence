@@ -144,10 +144,27 @@ function partyOperations(operations) {
   return agents.length > 0 ? agents : list.filter(Boolean);
 }
 
+function isTaskDelegatingOp(op) {
+  return (
+    op &&
+    (op.tool === "Task" ||
+      op.tool === "Agent" ||
+      op.verb === "delegating to a subagent")
+  );
+}
+
 function applyOperationPatch(operations, patch) {
   if (!patch) return operations && typeof operations === "object" ? { ...operations } : {};
   if (patch.clear) return {};
-  const next = operations && typeof operations === "object" ? { ...operations } : {};
+  let next = operations && typeof operations === "object" ? { ...operations } : {};
+  // Drop Task placeholders only — keep live agent_id rows (parallel workers).
+  if (patch.clearTasks) {
+    const kept = {};
+    for (const [id, op] of Object.entries(next)) {
+      if (op && op.kind === "agent") kept[id] = op;
+    }
+    next = kept;
+  }
   if (patch.remove) delete next[patch.remove];
   if (patch.upsert && patch.upsert.id) {
     next[patch.upsert.id] = {
@@ -273,12 +290,13 @@ function fromHook(payload) {
   if (event === "Stop") {
     const id = str(payload.agent_id);
     if (id) {
-      // One subagent finished — remove only that row; keep sibling agents/Tasks.
+      // One subagent finished — remove only that row; keep sibling agents.
       return { ...base, operationPatch: { remove: id } };
     }
-    // Parent turn ended — clear headline activity only. Parallel Task agent
-    // rows stay until SubagentStop / Interrupt.
-    return { ...base, activity: null };
+    // Parent turn ended — clear headline + Task "delegating…" placeholders so
+    // Discord can return to editing once workers SubagentStop. Keep agent rows
+    // still in flight (do NOT clear:true — that forced 1→2→3 recounts).
+    return { ...base, activity: null, operationPatch: { clearTasks: true } };
   }
 
   if (event === "PreToolUse") {

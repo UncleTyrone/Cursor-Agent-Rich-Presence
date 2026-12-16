@@ -10,6 +10,7 @@ import {
   PARTY_QUIET_CLEAR_MS,
   reapStaleSubagents,
   RUNNING_READ_STALE_MS,
+  RUNNING_SHELL_STALE_MS,
   RUNNING_TOOL_STALE_MS,
   SUBAGENT_STALE_MS,
   TAB_STALE_MS,
@@ -1810,6 +1811,27 @@ describe("isAgentSidecarLive", () => {
           since: now - 60_000,
         }),
       ],
+    });
+    assert.equal(isAgentSidecarLive(live, now), true);
+  });
+
+  it("THE BUG: MCP uses Shell-length stale TTL (not 90s tool TTL)", () => {
+    // Old runningStaleLimitMs gave MCP RUNNING_TOOL_STALE_MS → reap dropped the
+    // op after 90s and abandon keep failed while the call was still running.
+    const age = RUNNING_TOOL_STALE_MS + 60_000;
+    assert.ok(age < RUNNING_SHELL_STALE_MS);
+    const ops = [
+      op({
+        tool: "MCP:browser_navigate",
+        category: "mcp",
+        verb: "using MCP",
+        since: now - age,
+      }),
+    ];
+    assert.equal(reapStaleSubagents(ops, now).length, 1);
+    const live = side({
+      updatedAt: now - AGENT_ABANDONED_RUNNING_MS - 1,
+      operations: ops,
     });
     assert.equal(isAgentSidecarLive(live, now), true);
   });

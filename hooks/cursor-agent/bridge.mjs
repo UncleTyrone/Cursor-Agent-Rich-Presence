@@ -524,6 +524,9 @@ function runningStaleLimitMs(op) {
   if (op.category === "shell" || op.tool === "Shell" || op.tool === "Bash") {
     return RUNNING_SHELL_STALE_MS;
   }
+  if (op.category === "mcp" || (op.tool != null && /^mcp:/i.test(op.tool))) {
+    return RUNNING_SHELL_STALE_MS;
+  }
   if (
     op.category === "read" ||
     op.category === "search" ||

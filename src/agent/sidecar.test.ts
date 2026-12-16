@@ -1,9 +1,12 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
+  AGENT_HOOK_IDLE_MS,
   filterAgentSidecarsForWorkspace,
+  isAgentSidecarLive,
   mergeLiveSidecars,
   reapStaleSubagents,
+  RUNNING_TOOL_STALE_MS,
   SUBAGENT_STALE_MS,
   TAB_STALE_MS,
   type AgentSidecar,
@@ -667,6 +670,57 @@ describe("reapStaleSubagents", () => {
       }),
     ];
     assert.equal(reapStaleSubagents(ops, now).length, 0);
+  });
+
+  it("drops abandoned running Read/Grep that never got stop/postToolUse", () => {
+    const ops = [
+      op({
+        id: "dead:main",
+        tool: "Read",
+        verb: "reading",
+        target: "build.test.ts",
+        category: "read",
+        since: now - RUNNING_TOOL_STALE_MS - 1,
+      }),
+    ];
+    assert.equal(reapStaleSubagents(ops, now).length, 0);
+  });
+
+  it("keeps a fresh running Read", () => {
+    const ops = [
+      op({
+        id: "live:main",
+        tool: "Read",
+        verb: "reading",
+        category: "read",
+        since: now - 5_000,
+      }),
+    ];
+    assert.equal(reapStaleSubagents(ops, now).length, 1);
+  });
+});
+
+describe("isAgentSidecarLive", () => {
+  it("drops hook-idle sidecars with no remaining running ops", () => {
+    const dead = side({
+      updatedAt: now - AGENT_HOOK_IDLE_MS - 1,
+      operations: [
+        op({
+          tool: "Read",
+          category: "read",
+          since: now - RUNNING_TOOL_STALE_MS - 1,
+        }),
+      ],
+    });
+    assert.equal(isAgentSidecarLive(dead, now), false);
+  });
+
+  it("keeps a sidecar with a still-fresh running tool", () => {
+    const live = side({
+      updatedAt: now - AGENT_HOOK_IDLE_MS - 1,
+      operations: [op({ since: now - 10_000 })],
+    });
+    assert.equal(isAgentSidecarLive(live, now), true);
   });
 });
 

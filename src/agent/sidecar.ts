@@ -267,6 +267,21 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
 export const SUBAGENT_STALE_MS = 5 * 60 * 1000;
 /** Tab completions are momentary — do not hold Agent presence for 30m. */
 export const TAB_STALE_MS = 15_000;
+/**
+ * Reads/greps/etc. finish in seconds. Abandoned Bugbot/subagent sessions often
+ * skip `stop`/`postToolUse` and leave `phase:"running"` forever — Discord then
+ * parks on "reading build.test.ts" while you are in a different chat.
+ */
+export const RUNNING_TOOL_STALE_MS = 90_000;
+/** Shells can legitimately run for a long time without further hooks. */
+export const RUNNING_SHELL_STALE_MS = 30 * 60 * 1000;
+
+function runningStaleLimitMs(op: AgentOperation): number {
+  if (op.category === "shell" || op.tool === "Shell" || op.tool === "Bash") {
+    return RUNNING_SHELL_STALE_MS;
+  }
+  return RUNNING_TOOL_STALE_MS;
+}
 
 export function reapStaleSubagents(
   operations: readonly AgentOperation[],
@@ -280,6 +295,7 @@ export function reapStaleSubagents(
     // (main or sub) age out — background Tasks often skip stop and would otherwise
     // hold "delegating…" until the 6h sidecar TTL.
     if (isTaskPlaceholder(op)) return now - op.since <= ttlMs;
+    if (op.phase === "running" && now - op.since > runningStaleLimitMs(op)) return false;
     return true;
   });
 }
@@ -333,15 +349,24 @@ export function isProcessAlive(pid: number): boolean {
 
 /**
  * Cursor hook parents are not a stable session process, so sidecars usually
- * carry `pid: null` and liveness is `updatedAt`-based. Long tools do not refresh
- * updatedAt until after*, so use the same 6h window as Claude sessions.
- * If a pid is present (tests / future writers), require it to be alive *and*
- * not stale — a live IDE pid must not keep a finished conversation visible forever.
+ * carry `pid: null` and liveness is `updatedAt`-based.
+ *
+ * Hard cap stays generous for long shells. Separately, if nothing has hooked
+ * recently *and* reap cleared every running op, the sidecar is idle noise —
+ * drop it so Discord can fall back to editing instead of a dead "reading …".
  */
 const STALE_MS = 6 * 60 * 60 * 1000;
+/** No hook traffic for this long + no live running op → not an active Agent. */
+export const AGENT_HOOK_IDLE_MS = 3 * 60 * 1000;
 
 export function isAgentSidecarLive(sidecar: AgentSidecar, now: number): boolean {
   if (now - sidecar.updatedAt > STALE_MS) return false;
-  if (typeof sidecar.pid === "number") return isProcessAlive(sidecar.pid);
+  if (typeof sidecar.pid === "number" && !isProcessAlive(sidecar.pid)) return false;
+
+  const ops = reapStaleSubagents(sidecar.operations, now);
+  const hasRunning = ops.some((o) => o.phase === "running");
+  if (hasRunning) return true;
+  // Thinking-only / empty after reap: require recent hook activity.
+  if (now - sidecar.updatedAt > AGENT_HOOK_IDLE_MS) return false;
   return true;
 }

@@ -176,20 +176,25 @@ function agentHoverText(snapshot: Snapshot, config: Config): string | null {
 }
 
 /**
- * Discord elapsed timer — always Cursor window open (`sessionStartedAt`).
+ * Discord elapsed timer.
  *
- * Never sidecar startedAt (leftovers / Task spawns). Never fileOpenedAt:
- * `elapsedTimeResetsOnFileChange` used to point editing at fileOpenedAt, so
- * Bugbot/agents opening files stamped Date.now() and zeroed the Discord clock.
- * One clock for editing, Cursor Agent, and Claude; only reboot resets it.
+ * Claude / Cursor Agent always use Cursor window open (`sessionStartedAt`) —
+ * never sidecar startedAt (leftovers / Task spawns reset the clock).
+ * Editing may use `fileOpenedAt` when `elapsedTimeResetsOnFileChange` is on
+ * (default off so agents/Bugbot opening files do not zero the timer).
  */
 function startFor(
   snapshot: Snapshot,
-  _config: Config,
-  _kind: ReturnType<typeof select>,
+  config: Config,
+  kind: ReturnType<typeof select>,
   _now: number,
 ): number {
-  return snapshot.sessionStartedAt;
+  if (kind === "claudeCode" || kind === "cursorAi") {
+    return snapshot.sessionStartedAt;
+  }
+  return config.elapsedTimeResetsOnFileChange
+    ? snapshot.fileOpenedAt
+    : snapshot.sessionStartedAt;
 }
 
 function resolveButtons(

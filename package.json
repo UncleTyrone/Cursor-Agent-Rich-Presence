@@ -82,8 +82,8 @@
         },
         "cursorUltimateRichPresence.elapsedTimeResetsOnFileChange": {
           "type": "boolean",
-          "default": true,
-          "description": "Deprecated — Discord elapsed always counts from Cursor window open so agents/Bugbot opening files cannot zero the timer. Kept for config compatibility; has no effect."
+          "default": false,
+          "description": "Reset the elapsed timer whenever you switch files, instead of counting the whole Cursor session. Off by default so agents opening files do not zero the timer."
         },
         "cursorUltimateRichPresence.idleTimeoutSeconds": {
           "type": "number",

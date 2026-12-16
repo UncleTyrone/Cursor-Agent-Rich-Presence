@@ -14,7 +14,7 @@ export const config: Config = {
   enabled: true,
   applicationId: "1",
   showElapsedTime: true,
-  elapsedTimeResetsOnFileChange: true,
+  elapsedTimeResetsOnFileChange: false,
   idleTimeoutSeconds: 300,
   idleBehavior: "showIdle",
   detectClaudeCode: true,

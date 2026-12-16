@@ -66,7 +66,7 @@ describe("claude code payload", () => {
     );
   });
 
-  it("THE BUG: editing ignores fileOpenedAt so Bugbot file opens cannot zero the timer", () => {
+  it("THE BUG: default off — editing keeps Cursor boot clock when files open", () => {
     const boot = now - 10 * 60_000;
     const s = snapshot({
       editor: editor(),
@@ -74,12 +74,19 @@ describe("claude code payload", () => {
       // Agent/Bugbot opened a file → editor stamped fileOpenedAt = now.
       fileOpenedAt: now,
     });
-    const withReset = {
-      ...config,
-      elapsedTimeResetsOnFileChange: true,
-    };
-    assert.equal(build(s, withReset)!.startTimestamp, boot);
-    assert.equal(build(s, withReset)!.details.startsWith("Editing"), true);
+    assert.equal(config.elapsedTimeResetsOnFileChange, false);
+    assert.equal(build(s, config)!.startTimestamp, boot);
+  });
+
+  it("elapsedTimeResetsOnFileChange still resets editing when explicitly enabled", () => {
+    const boot = now - 10 * 60_000;
+    const s = snapshot({
+      editor: editor(),
+      sessionStartedAt: boot,
+      fileOpenedAt: now,
+    });
+    const on = { ...config, elapsedTimeResetsOnFileChange: true };
+    assert.equal(build(s, on)!.startTimestamp, now);
   });
 
   it("shows Claude thinking mid-turn when activity is thinking", () => {

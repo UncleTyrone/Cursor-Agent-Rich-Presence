@@ -209,6 +209,101 @@ describe("mergeLiveSidecars", () => {
     );
   });
 
+  it("does not party two chats started under a minute apart in the same folder", () => {
+    const chatA = side({
+      conversationId: "recent-a",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 45_000,
+      updatedAt: now - 50,
+      operations: [
+        op({
+          id: "recent-a:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 50,
+        }),
+      ],
+    });
+    const chatB = side({
+      conversationId: "recent-b",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 20_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "recent-b:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([chatA, chatB], now);
+    assert.ok(merged);
+    assert.equal(
+      merged.operations.length,
+      1,
+      `chats opened <60s apart must not false-party, got ${merged.operations.map((o) => o.id).join(",")}`,
+    );
+  });
+
+  it("keeps unlinked workers when a linked family is also tool-busy", () => {
+    const parent = side({
+      conversationId: "parent",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 5_000,
+      updatedAt: now - 100,
+      operations: [op({ id: "parent:main", tool: "Task", category: "task" })],
+    });
+    const linked = side({
+      conversationId: "linked-w",
+      parentConversationId: "parent",
+      cwd: "/w",
+      startedAt: now - 4_000,
+      updatedAt: now - 50,
+      operations: [
+        op({
+          id: "linked-w:main",
+          tool: "Write",
+          verb: "writing",
+          category: "write",
+          since: now - 50,
+        }),
+      ],
+    });
+    const unlinked = side({
+      conversationId: "orphan-w",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - 3_500,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "orphan-w:main",
+          tool: "Shell",
+          verb: "running a command",
+          category: "shell",
+          since: now,
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([parent, linked, unlinked], now);
+    assert.ok(merged);
+    assert.ok(
+      merged.operations.some((o) => o.id === "linked-w:main"),
+      "linked worker missing",
+    );
+    assert.ok(
+      merged.operations.some((o) => o.id === "orphan-w:main"),
+      "unlinked co-spawned worker must not be dropped when a linked family exists",
+    );
+  });
+
   it("THE BUG: unlinked Task workers (null parent) must combine for party size", () => {
     // Live sidecars from Discord multi-agent test: Cursor never stamped
     // parentConversationId on workers — each was its own family and merge
@@ -341,11 +436,12 @@ describe("mergeLiveSidecars", () => {
     assert.ok(vsEmpty.operations.some((o) => o.id === "workers:sub:read"));
     assert.equal(vsEmpty.operations.some((o) => o.tool === "Task"), false);
 
-    // Concurrent unlinked tool-busy roots cluster (same as Task workers).
+    // Unrelated roots that started far apart must not false-party — fresher wins.
     const vsPeer = mergeLiveSidecars([workers, peer], now);
     assert.ok(vsPeer);
+    assert.equal(vsPeer.conversationId, "peer");
     assert.ok(vsPeer.operations.some((o) => o.id === "peer:main"));
-    assert.ok(vsPeer.operations.some((o) => o.id === "workers:sub:shell"));
+    assert.equal(vsPeer.operations.some((o) => o.id === "workers:sub:shell"), false);
   });
 
   it("drops leftover Task placeholders when idle thinking remains", () => {

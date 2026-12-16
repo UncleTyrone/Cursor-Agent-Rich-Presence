@@ -103,8 +103,11 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
  * co-spawned workers merge, not long-lived parallel chats.
  */
 export const PARALLEL_CLUSTER_MS = 3_000;
-/** Task/Composer workers from one spawn share a start window; unrelated chats do not. */
-export const PARALLEL_SPAWN_MS = 60_000;
+/**
+ * Task/Composer workers from one spawn share a start window. Keep tight so two
+ * Agent chats opened a minute apart in the same folder never form a false party.
+ */
+export const PARALLEL_SPAWN_MS = 15_000;
 
 function pickBestFamily(
   families: readonly (readonly AgentSidecar[])[],
@@ -206,19 +209,17 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     // Explicit parent↔worker graphs stay one family — don't absorb a random
     // other chat that also has a tool running in this workspace.
     const linked = toolBusy.filter((f) => f.length > 1);
-    if (linked.length > 0) {
-      best = pickBestFamily(linked, now);
-    } else {
-      // Cursor Task workers omit parent_conversation_id — each is a singleton
-      // family. Cluster ones that are live together *and* co-spawned so party
-      // size works without merging unrelated Agent chats in the same folder.
+    const singletons = toolBusy.filter((f) => f.length === 1);
+    // Co-spawned unlinked Task workers (null parent) — cluster by update+start.
+    const clusterUnlinked = (families: typeof toolBusy): AgentSidecar[] => {
+      if (families.length === 0) return [];
       const freshest = Math.max(
-        ...toolBusy.map((f) => Math.max(...f.map((s) => s.updatedAt))),
+        ...families.map((f) => Math.max(...f.map((s) => s.updatedAt))),
       );
       const freshestStart = Math.max(
-        ...toolBusy.map((f) => Math.max(...f.map((s) => s.startedAt))),
+        ...families.map((f) => Math.max(...f.map((s) => s.startedAt))),
       );
-      const cluster = toolBusy.filter((f) => {
+      const cluster = families.filter((f) => {
         const maxUpdated = Math.max(...f.map((s) => s.updatedAt));
         const maxStarted = Math.max(...f.map((s) => s.startedAt));
         return (
@@ -226,7 +227,29 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
           freshestStart - maxStarted <= PARALLEL_SPAWN_MS
         );
       });
-      best = cluster.length > 1 ? cluster.flat() : pickBestFamily(toolBusy, now);
+      return cluster.length > 1 ? cluster.flat() : [];
+    };
+
+    if (linked.length > 0) {
+      // Best linked family, plus unlinked workers that started with that family
+      // (partial parent stamping). Do not absorb older unrelated chats that
+      // merely overlap in updatedAt (Math.abs(startedAt) was too loose).
+      const linkedBest = pickBestFamily(linked, now);
+      const linkedEarliest = Math.min(...linkedBest.map((s) => s.startedAt));
+      const linkedLatest = Math.max(...linkedBest.map((s) => s.startedAt));
+      const linkedUpdated = Math.max(...linkedBest.map((s) => s.updatedAt));
+      const extras = singletons.filter((f) => {
+        const s = f[0]!;
+        return (
+          linkedUpdated - s.updatedAt <= PARALLEL_CLUSTER_MS &&
+          s.startedAt >= linkedEarliest - 1_000 &&
+          s.startedAt <= linkedLatest + PARALLEL_SPAWN_MS
+        );
+      });
+      best = extras.length > 0 ? [...linkedBest, ...extras.flat()] : linkedBest;
+    } else {
+      const clustered = clusterUnlinked(toolBusy);
+      best = clustered.length > 0 ? clustered : pickBestFamily(toolBusy, now);
     }
   } else if (toolBusy.length === 1) {
     best = toolBusy[0]!;

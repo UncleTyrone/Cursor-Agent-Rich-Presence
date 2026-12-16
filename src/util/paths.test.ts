@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { belongsTo } from "./paths.js";
+import { belongsTo, pickLongestContainingRoot } from "./paths.js";
 
 describe("belongsTo", () => {
   it("matches the folder itself", () => {
@@ -38,5 +38,23 @@ describe("belongsTo", () => {
     assert.equal(belongsTo("/D:/Projects/Cursor2Discord", "D:\\Projects\\Cursor2Discord"), true);
     assert.equal(belongsTo("/D:/Projects/Cursor2Discord/src", "D:\\Projects\\Cursor2Discord"), true);
     assert.equal(belongsTo("/D:/Projects/Other", "D:\\Projects\\Cursor2Discord"), false);
+  });
+});
+
+describe("pickLongestContainingRoot", () => {
+  it("THE BUG: sibling with a shared prefix is not inside the shorter root", () => {
+    assert.equal(
+      pickLongestContainingRoot("/work/app2/src/main.ts", ["/work/app", "/work/app2"]),
+      "/work/app2",
+    );
+    assert.equal(pickLongestContainingRoot("/work/app2/src/main.ts", ["/work/app"]), undefined);
+    assert.equal(pickLongestContainingRoot("/work/project/a.ts", ["/work/proj"]), undefined);
+  });
+
+  it("picks the longest containing root for nested repos", () => {
+    assert.equal(
+      pickLongestContainingRoot("/work/mono/pkg/src/a.ts", ["/work/mono", "/work/mono/pkg"]),
+      "/work/mono/pkg",
+    );
   });
 });

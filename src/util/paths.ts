@@ -40,3 +40,19 @@ export function belongsTo(cwd: string | null | undefined, folder: string): boole
   const prefix = b.endsWith(path.sep) ? b : b + path.sep;
   return a.startsWith(prefix);
 }
+
+/**
+ * Longest root that contains `file` on a path-segment boundary.
+ * Naive `startsWith` would map `…/app2/x` into root `…/app`.
+ */
+export function pickLongestContainingRoot(
+  file: string,
+  roots: readonly string[],
+): string | undefined {
+  let best: string | undefined;
+  for (const root of roots) {
+    if (!belongsTo(file, root)) continue;
+    if (!best || normalizeFsPath(root).length > normalizeFsPath(best).length) best = root;
+  }
+  return best;
+}

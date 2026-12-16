@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import * as path from "node:path";
 import type { Store } from "../state.js";
 import { log } from "../log.js";
-import { belongsTo, normalizeFsPath } from "../util/paths.js";
+import { normalizeFsPath, pickLongestContainingRoot } from "../util/paths.js";
 
 /**
  * Branch, repo name and remote via the built-in `vscode.git` extension.
@@ -136,7 +136,7 @@ export class GitProvider implements vscode.Disposable {
     if (!file) return repos[0];
 
     const roots = repos.map((r) => r.rootUri.fsPath);
-    const bestRoot = pickRepoRootForFile(file, roots);
+    const bestRoot = pickLongestContainingRoot(file, roots);
     if (!bestRoot) return repos[0];
     return repos.find((r) => normalizeFsPath(r.rootUri.fsPath) === normalizeFsPath(bestRoot)) ?? repos[0];
   }
@@ -147,22 +147,6 @@ export class GitProvider implements vscode.Disposable {
     this.repoListeners.clear();
     this.headChanged.dispose();
   }
-}
-
-/**
- * Longest repo root that contains `file` on a path-segment boundary.
- * Naive `startsWith` would map `…/app2/x` into repo `…/app`.
- */
-export function pickRepoRootForFile(
-  file: string,
-  roots: readonly string[],
-): string | undefined {
-  let best: string | undefined;
-  for (const root of roots) {
-    if (!belongsTo(file, root)) continue;
-    if (!best || normalizeFsPath(root).length > normalizeFsPath(best).length) best = root;
-  }
-  return best;
 }
 
 /** `git@github.com:o/r.git` and `https://…/r.git` both become a browsable URL. */

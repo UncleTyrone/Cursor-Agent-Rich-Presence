@@ -174,9 +174,17 @@ export function applyHookEvent(
   }
 
   if (event === "postToolUse") {
-    // Match production bridge: every finished tool → mid-turn thinking.
-    // Short-tool coalesce is toolHold on the extension reader.
-    return endLongRunningTool(base, conversationId, payload, model, now);
+    const tool = str(payload.tool_name);
+    // Shell/MCP end immediately. Short tools stay on disk for scan debounce /
+    // coalesce; merge expireQuietShortTools clears quiet leftovers.
+    if (
+      tool === "Shell" ||
+      tool === "Bash" ||
+      (tool != null && /^mcp:/i.test(tool))
+    ) {
+      return endLongRunningTool(base, conversationId, payload, model, now);
+    }
+    return base;
   }
 
   if (event === "postToolUseFailure") {

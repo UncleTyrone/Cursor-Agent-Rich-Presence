@@ -6,7 +6,6 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { TOOL_HOLD_MS } from "../presence/toolHold.js";
 import { belongsTo } from "../util/paths.js";
 import { isTaskPlaceholder, type AgentOperation, type CursorAgentLiveState } from "./types.js";
 
@@ -630,13 +629,14 @@ function isShortRunningTool(op: AgentOperation): boolean {
 }
 
 /**
- * When a sidecar has been quiet past TOOL_HOLD_MS, leftover short tools from
- * skipped stop / old postToolUse-keep must become thinking — otherwise a
- * sibling with fresh thinking keeps party updatedAt hot and stale Write owns
- * the card for AGENT_ABANDONED_RUNNING_MS.
+ * When a sidecar has been quiet past PARTY_QUIET_CLEAR_MS, leftover short tools
+ * from postToolUse-keep / skipped stop become thinking — otherwise a sibling
+ * with fresh thinking keeps party updatedAt hot and stale Write owns the card.
+ * Threshold matches partyQuiet so solo mid-reply becomes thinking (kept) instead
+ * of Editing at the same quiet gap.
  */
 function expireQuietShortTools(s: AgentSidecar, now: number): AgentSidecar {
-  if (now - s.updatedAt <= TOOL_HOLD_MS) return s;
+  if (now - s.updatedAt <= PARTY_QUIET_CLEAR_MS) return s;
   let changed = false;
   const operations = s.operations.map((o) => {
     if (!isShortRunningTool(o)) return o;

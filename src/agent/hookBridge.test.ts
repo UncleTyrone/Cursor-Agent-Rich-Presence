@@ -62,7 +62,9 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]?.phase, "thinking");
   });
 
-  it("THE BUG: short tools end to thinking on postToolUse (toolHold coalesces)", () => {
+  it("THE BUG: short tools stay on postToolUse so scan debounce still sees Write", () => {
+    // Ending to thinking immediately left only thinking on disk after a
+    // sub-second pre→post; 250ms fs.watch debounce never latched the tool.
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -72,15 +74,15 @@ describe("applyHookEvent", () => {
       1,
     );
     assert.ok(state && state !== "delete");
-    const ended = applyHookEvent(
+    const held = applyHookEvent(
       state,
       { ...base, hook_event_name: "postToolUse", tool_name: "Write" },
       3,
       1,
     );
-    assert.ok(ended && ended !== "delete");
-    assert.equal(ended.operations[0]!.tool, null);
-    assert.equal(ended.operations[0]!.phase, "thinking");
+    assert.ok(held && held !== "delete");
+    assert.equal(held.operations[0]!.tool, "Write");
+    assert.equal(held.operations[0]!.verb, "writing");
   });
 
   it("records afterFileEdit as a write instead of thinking", () => {
@@ -308,7 +310,7 @@ describe("applyHookEvent", () => {
       3,
     );
     assert.ok(state && state !== "delete");
-    assert.equal(state.operations[0]!.phase, "thinking");
+    assert.equal(state.operations[0]!.tool, "Read");
     state = applyHookEvent(
       state,
       {

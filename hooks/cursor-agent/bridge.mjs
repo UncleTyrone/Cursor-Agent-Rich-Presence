@@ -303,12 +303,16 @@ function applyPayloadLocked(payload, conversationId, event) {
   }
 
   if (event === "postToolUse") {
-    // Every finished tool → mid-turn thinking. Short Writes used to stay
-    // phase:running so Discord coalesce could see them; that left leftover
-    // Write/Read stuck for 20s when a sibling was still thinking (party never
-    // quiet) and flashed Editing on CLI where afterAgentThought never fires.
-    // Coalesce is toolHold in the extension (latches Write, replays briefly).
-    return endLongRunningTool(conversationId, base, payload, model, now);
+    const tool = str(payload.tool_name);
+    // Shell/MCP must end immediately (long TTL otherwise). Short tools keep
+    // phase:running on disk so a 250ms fs.watch debounce still sees Write/Read
+    // (toolHold alone never latches a tool that never hit the scan). Merge
+    // expireQuietShortTools demotes quiet leftovers so they cannot stick while
+    // a sibling mid-turn thinker keeps the party clock hot.
+    if (tool === "Shell" || tool === "Bash" || (tool && /^mcp:/i.test(tool))) {
+      return endLongRunningTool(conversationId, base, payload, model, now);
+    }
+    return write(conversationId, base);
   }
 
   return write(conversationId, base);

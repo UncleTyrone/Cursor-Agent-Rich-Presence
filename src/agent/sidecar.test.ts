@@ -1,6 +1,5 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { TOOL_HOLD_MS } from "../presence/toolHold.js";
 import {
   AGENT_ABANDONED_RUNNING_MS,
   AGENT_HOOK_IDLE_MS,
@@ -767,7 +766,7 @@ describe("mergeLiveSidecars", () => {
       parentConversationId: null,
       cwd: "/w",
       startedAt: now - PARALLEL_SPAWN_MS - 10_000,
-      updatedAt: now - TOOL_HOLD_MS - 500,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
           id: "writer:main",

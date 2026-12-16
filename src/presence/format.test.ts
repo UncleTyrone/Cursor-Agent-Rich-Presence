@@ -46,6 +46,19 @@ describe("claude live variables", () => {
     assert.equal(format("Claude Code — {claudeActivity}", s, config, now), "Claude Code — thinking");
   });
 
+  it("humanizes Claude image dump targets like Cursor Agent", () => {
+    const s = snapshot({
+      claudeLive: live({
+        activity: {
+          tool: "Read",
+          verb: "reading",
+          target: "image-976bb351-4b8a-42a6-863b-afb154c072de.png",
+        },
+      }),
+    });
+    assert.equal(format("{claudeActivity}", s, config), "reading an image");
+  });
+
   it("exposes tokens and model", () => {
     const s = snapshot({ claudeLive: live() });
     assert.equal(format("{model} {tokensIn}/{tokensOut} {contextPercent}%", s, config), "Opus 15500/1200 8%");
@@ -59,14 +72,38 @@ describe("claude live variables", () => {
 });
 
 describe("token summary and durations", () => {
-  const STATE = "{sessionTitle} — {tokenSummary} — up {cursorUptime}";
+  const STATE = "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — up {cursorUptime}";
 
   it("renders the shipped default line 2 in full", () => {
     const s = snapshot({ claudeLive: live(), sessionStartedAt: now - 3 * 3_600_000 - 12 * 60_000 });
     assert.equal(
       format(STATE, s, config, now),
-      "add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
+      "1 op — add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
     );
+  });
+
+  it("shows parallel Claude ops summary", () => {
+    const s = snapshot({
+      claudeLive: live({
+        concurrent: [
+          {
+            sessionId: "a",
+            tool: "Write",
+            verb: "writing",
+            target: "x.ts",
+            since: now,
+          },
+          {
+            sessionId: "b",
+            tool: "Grep",
+            verb: "searching",
+            target: null,
+            since: now,
+          },
+        ],
+      }),
+    });
+    assert.equal(format("{claudeOpsSummary}", s, config, now), "2 ops");
   });
 
   it("stays inside the 128-byte line budget", () => {
@@ -168,6 +205,35 @@ describe("cursor agent targets", () => {
       }),
     });
     assert.equal(format("{agentActivity}", s, config, now), "writing new.ts");
+  });
+});
+
+describe("hidden thinking still shows working", () => {
+  it("avoids a bare Cursor Agent card when thinking is toggled off", () => {
+    const thinkingOff = {
+      ...config,
+      activity: { ...config.activity, thinking: false },
+    };
+    const s = snapshot({
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          {
+            id: "c1:main",
+            parentId: null,
+            kind: "main",
+            tool: null,
+            verb: "thinking",
+            target: null,
+            phase: "thinking",
+            since: now,
+            model: null,
+            category: "thinking",
+          },
+        ],
+      }),
+    });
+    assert.equal(format("Cursor Agent — {agentActivity}", s, thinkingOff, now), "Cursor Agent — working");
   });
 });
 

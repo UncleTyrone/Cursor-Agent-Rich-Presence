@@ -119,6 +119,46 @@ export const scenarios: Scenario[] = [
     ],
   },
   {
+    name: "claude-parallel",
+    description: "Parallel Claude agents encode party size (not freshest-only)",
+    steps: [
+      {
+        at: 0,
+        patch: {
+          editor: editor(),
+          claudeLive: live({
+            concurrent: [
+              {
+                sessionId: "writer",
+                tool: "Write",
+                verb: "writing",
+                target: "a.ts",
+                since: now - 2_000,
+              },
+              {
+                sessionId: "searcher",
+                tool: "Grep",
+                verb: "searching",
+                target: null,
+                since: now - 500,
+              },
+              {
+                sessionId: "shell",
+                tool: "Bash",
+                verb: "running a command",
+                target: "sleep",
+                since: now,
+              },
+            ],
+          }),
+        },
+        expect: "non-null",
+        expectPartySize: [3, 3],
+        expectStateIncludes: "3 ops",
+      },
+    ],
+  },
+  {
     name: "heuristic-suppressed-when-hooks-installed",
     description: "No false agent when hooks installed but idle",
     steps: [

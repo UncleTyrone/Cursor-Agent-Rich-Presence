@@ -1,8 +1,28 @@
 import type { Config } from "../config.js";
 import { isTaskPlaceholder, type AgentOperation } from "../agent/types.js";
-import type { Snapshot } from "../state.js";
+import type { ClaudeConcurrentActivity, ClaudeLiveState, Snapshot } from "../state.js";
 import { displayFileTarget } from "../util/sanitize.js";
 import { focusOperation } from "./rotate.js";
+
+/** Busy Claude rows for Discord focus/ops — merge fills concurrent; fixtures may only set activity. */
+export function claudeConcurrentOps(
+  live: ClaudeLiveState | null | undefined,
+): readonly ClaudeConcurrentActivity[] {
+  if (!live) return [];
+  if (live.concurrent.length > 0) return live.concurrent;
+  const a = live.activity;
+  if (!a) return [];
+  if (a.tool == null && a.verb !== "thinking" && a.verb !== "responding") return [];
+  return [
+    {
+      sessionId: live.sessionId,
+      tool: a.tool,
+      verb: a.verb,
+      target: a.target,
+      since: a.since ?? live.startedAt,
+    },
+  ];
+}
 
 /**
  * Template expansion.
@@ -14,20 +34,37 @@ import { focusOperation } from "./rotate.js";
 
 const VARIABLE = /\{(\w+)\}/g;
 
+/**
+ * Ops that mean Cursor Agent is busy for priority selection.
+ * Tab / Task placeholders never count. Mid-turn thinking always counts even
+ * when `activity.thinking` is off (otherwise gaps fall through to editing).
+ * Other tool categories still honor their display toggles so hiding shell
+ * falls back to editing instead of an empty "Cursor Agent" card.
+ */
+export function busyOperations(
+  snapshot: Snapshot,
+  config: Config,
+): readonly AgentOperation[] {
+  const live = snapshot.cursorAgentLive;
+  if (!live) return [];
+  return live.operations.filter((op) => {
+    if (op.category === "tab" || isTaskPlaceholder(op)) return false;
+    if (op.phase === "thinking" || op.category === "thinking") return true;
+    return config.activity[op.category] !== false;
+  });
+}
+
 export function visibleOperations(
   snapshot: Snapshot,
   config: Config,
 ): readonly AgentOperation[] {
   const live = snapshot.cursorAgentLive;
   if (!live) return [];
-  const filtered = live.operations.filter((op) => {
+  return live.operations.filter((op) => {
+    if (op.category === "tab" || isTaskPlaceholder(op)) return false;
     if (op.category === "thinking" && !config.activity.thinking) return false;
-    // Task spawn rows are not real work — they pin "delegating…" forever.
-    if (isTaskPlaceholder(op)) return false;
     return config.activity[op.category] !== false;
   });
-  // Tab / empty → nothing for Agent presence (fall through to editing).
-  return filtered.filter((op) => op.category !== "tab");
 }
 
 export function resolveVariables(
@@ -44,10 +81,28 @@ export function resolveVariables(
     mode === "hideWorkspace" || mode === "minimal" || config.activity.workspace === false;
   const hideGit = hideWorkspace || config.activity.git === false;
 
-  const activity = claudeLive?.activity ?? null;
-  const target = activity?.target ?? null;
-  // The target is a file name Claude is touching, so it answers to the same
-  // rules as the file the user has open.
+  const claudeOps = claudeConcurrentOps(claudeLive);
+  const focusedClaude = focusOperation(
+    claudeOps.map((op) => ({
+      id: op.sessionId,
+      since: op.since,
+      tool: op.tool,
+      verb: op.verb,
+      target: op.target,
+    })),
+    now,
+  );
+  // Prefer rotated focus among parallel agents; fall back to primary activity.
+  const activity = focusedClaude
+    ? {
+        tool: focusedClaude.tool,
+        verb: focusedClaude.verb,
+        target: focusedClaude.target,
+      }
+    : (claudeLive?.activity ?? null);
+  const rawTarget = activity?.target ?? null;
+  // Same humanization as Cursor Agent — image-/UUID dump paths must not hit Discord.
+  const target = displayFileTarget(rawTarget);
   const hideTarget = hideFiles || (target !== null && matchesIgnored(target, config));
   const showTokens = config.claudeCode.showTokens && config.activity.tokens;
   const tokens = showTokens ? (claudeLive?.tokens ?? null) : null;
@@ -62,13 +117,22 @@ export function resolveVariables(
     ? hideAgentTarget || !agentTarget
       ? focused.verb
       : `${focused.verb} ${agentTarget}`
-    : snapshot.cursorAgentLive?.source === "heuristic" ||
+    : // Busy but nothing visible (e.g. thinking hidden) → "working", not a bare
+      // "Cursor Agent" card that blocks editing with no useful detail.
+      busyOperations(snapshot, config).length > 0 ||
+        snapshot.cursorAgentLive?.source === "heuristic" ||
         (snapshot.cursorAi.active && !snapshot.cursorHooksInstalled)
       ? "working"
       : null;
 
   const opsSummary =
     ops.length > 1 ? `${ops.length} ops` : ops.length === 1 ? "1 op" : null;
+  const claudeOpsSummary =
+    claudeOps.length > 1
+      ? `${claudeOps.length} ops`
+      : claudeOps.length === 1
+        ? "1 op"
+        : null;
 
   return {
     tool: activity?.tool ?? null,
@@ -81,6 +145,7 @@ export function resolveVariables(
         ? activity.verb
         : `${activity.verb} ${target}`
       : null,
+    claudeOpsSummary,
     // AI-generated from the user's prompt, so it reveals at least as much as a
     // file name does.
     sessionTitle: hideWorkspace ? null : (claudeLive?.sessionTitle ?? null),

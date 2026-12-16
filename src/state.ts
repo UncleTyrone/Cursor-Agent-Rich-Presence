@@ -32,6 +32,15 @@ export interface GitState {
  * `claudeSession.ts` write independently, and a shared field would mean
  * whichever patched last wins.
  */
+/** One busy Claude session/agent — parallel Task agents each get a row. */
+export interface ClaudeConcurrentActivity {
+  readonly sessionId: string;
+  readonly tool: string | null;
+  readonly verb: string;
+  readonly target: string | null;
+  readonly since: number;
+}
+
 export interface ClaudeLiveState {
   readonly sessionId: string;
   readonly startedAt: number;
@@ -42,12 +51,18 @@ export interface ClaudeLiveState {
     readonly tool: string | null;
     readonly verb: string;
     readonly target: string | null;
+    readonly since?: number;
   } | null;
   readonly tokens: {
     readonly input: number;
     readonly output: number;
     readonly usedPercentage: number;
   } | null;
+  /**
+   * All busy Claude sessions in this workspace. Length > 1 means parallel agents
+   * (Discord party / ops summary). Empty when the primary session is idle.
+   */
+  readonly concurrent: readonly ClaudeConcurrentActivity[];
 }
 
 export interface Snapshot {

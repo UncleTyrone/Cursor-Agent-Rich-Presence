@@ -29,7 +29,7 @@ describe("claude code payload", () => {
     assert.deepEqual(build(base, config), {
       type: 0,
       details: "Claude Code — editing client.ts",
-      state: "add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
+      state: "1 op — add rate limiting — 15.5K in / 1.2K out — 8% ctx — up 3h 12m",
       startTimestamp: now,
       largeImageKey: `${ICON}/cursor.png`,
       largeImageText: "Opus — 15.5K in / 1.2K out — 8% ctx",
@@ -109,8 +109,48 @@ describe("payload under privacy modes", () => {
 
   it("minimal drops the title, leaving tokens — which name nothing", () => {
     const activity = build(s, { ...config, privacy: { ...config.privacy, mode: "minimal" } })!;
-    assert.equal(activity.state, "15.5K in / 1.2K out — 8% ctx — up 0m");
+    assert.equal(activity.state, "1 op — 15.5K in / 1.2K out — 8% ctx — up 0m");
     assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
+  });
+
+  it("THE BUG: parallel Claude agents encode party size and ops", () => {
+    const s = snapshot({
+      editor: editor(),
+      claudeLive: live({
+        concurrent: [
+          {
+            sessionId: "writer",
+            tool: "Write",
+            verb: "writing",
+            target: "a.ts",
+            since: now - 2_000,
+          },
+          {
+            sessionId: "searcher",
+            tool: "Grep",
+            verb: "searching",
+            target: null,
+            since: now - 500,
+          },
+          {
+            sessionId: "shell",
+            tool: "Bash",
+            verb: "running a command",
+            target: "sleep",
+            since: now,
+          },
+        ],
+      }),
+    });
+    const activity = build(s, config)!;
+    assert.deepEqual(activity.party?.size, [3, 3]);
+    assert.ok(activity.state?.includes("3 ops"));
+    // Focus prefers write/shell over search — not stuck on a single stale verb.
+    assert.ok(
+      activity.details === "Claude Code — writing a.ts" ||
+        activity.details === "Claude Code — running a command sleep",
+      activity.details,
+    );
   });
 
   it("drops a Claude target matching ignoredFiles", () => {

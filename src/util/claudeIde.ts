@@ -77,7 +77,9 @@ export function sidecarBelongsToWorkspace(
   folder: string | undefined,
   _locks: readonly IdeLock[],
 ): boolean {
-  if (!folder) return true;
+  // No folder → adopt nothing (same as Cursor agent filter). Empty/untitled
+  // windows must not pin another project's Claude session.
+  if (!folder) return false;
   return belongsTo(cwd, folder);
 }
 

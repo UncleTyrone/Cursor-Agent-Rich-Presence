@@ -2,7 +2,7 @@
   "name": "ultimate-rich-presence",
   "displayName": "Cursor Ultimate Rich Presence",
   "description": "Rich Presence for Cursor — editing, Cursor Agent (hooks), and Claude Code live activity with parallel-op rotation.",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "publisher": "UncleTyrone",
   "license": "MIT",
   "engines": {
@@ -281,12 +281,12 @@
         "cursorUltimateRichPresence.templates.claudeCode.details": {
           "type": "string",
           "default": "Claude Code — {claudeActivity}",
-          "markdownDescription": "Line 1 during a Claude Code session. Extra variables: `{claudeActivity}` (e.g. `editing client.ts`), `{tool}` `{verb}` `{target}` `{model}` `{sessionTitle}` `{tokensIn}` `{tokensOut}` `{contextPercent}` `{tokenSummary}` `{claudeUptime}`. All require the Claude Code plugin and collapse away without it. `{cursorUptime}` always resolves."
+          "markdownDescription": "Line 1 during a Claude Code session. Extra variables: `{claudeActivity}` (e.g. `editing client.ts`), `{claudeOpsSummary}` (parallel agent count), `{tool}` `{verb}` `{target}` `{model}` `{sessionTitle}` `{tokensIn}` `{tokensOut}` `{contextPercent}` `{tokenSummary}` `{claudeUptime}`. All require the Claude Code plugin and collapse away without it. `{cursorUptime}` always resolves."
         },
         "cursorUltimateRichPresence.templates.claudeCode.state": {
           "type": "string",
-          "default": "{sessionTitle} — {tokenSummary} — up {cursorUptime}",
-          "markdownDescription": "Line 2 during a Claude Code session. `{tokenSummary}` renders `72.0K in / 199 out — 7% ctx` and needs the token tier; `{cursorUptime}` and `{claudeUptime}` render `3h 12m`. Unresolved parts collapse their separators. Falls back to the editing line when the whole line resolves to nothing."
+          "default": "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — up {cursorUptime}",
+          "markdownDescription": "Line 2 during a Claude Code session. `{claudeOpsSummary}` shows parallel agent counts (`3 ops`); `{tokenSummary}` renders `72.0K in / 199 out — 7% ctx` and needs the token tier; `{cursorUptime}` and `{claudeUptime}` render `3h 12m`. Unresolved parts collapse their separators. Falls back to the editing line when the whole line resolves to nothing."
         },
         "cursorUltimateRichPresence.templates.cursorAi.details": {
           "type": "string",

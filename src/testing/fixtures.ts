@@ -34,7 +34,7 @@ export const config: Config = {
     idle: { details: "Idle", state: "in {workspace}" },
     claudeCode: {
       details: "Claude Code — {claudeActivity}",
-      state: "{sessionTitle} — {tokenSummary} — up {cursorUptime}",
+      state: "{claudeOpsSummary} — {sessionTitle} — {tokenSummary} — up {cursorUptime}",
     },
     cursorAi: {
       details: "Cursor Agent — {agentActivity}",
@@ -67,15 +67,36 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
 }
 
 export function live(overrides: Partial<ClaudeLiveState> = {}): ClaudeLiveState {
-  return {
+  const merged: ClaudeLiveState = {
     sessionId: "s1",
     startedAt: now,
     sessionTitle: "add rate limiting",
     model: "Opus",
     activity: { tool: "Edit", verb: "editing", target: "client.ts" },
     tokens: { input: 15500, output: 1200, usedPercentage: 8 },
+    concurrent: [],
     ...overrides,
   };
+  // Tests that only set activity still get a concurrent row so party/ops paths
+  // match what mergeClaudeLive produces for a busy session.
+  if (overrides.concurrent === undefined && merged.activity) {
+    const a = merged.activity;
+    if (a.tool != null || a.verb === "thinking" || a.verb === "responding") {
+      return {
+        ...merged,
+        concurrent: [
+          {
+            sessionId: merged.sessionId,
+            tool: a.tool,
+            verb: a.verb,
+            target: a.target,
+            since: a.since ?? now,
+          },
+        ],
+      };
+    }
+  }
+  return merged;
 }
 
 export function agentOp(overrides: Partial<AgentOperation> = {}): AgentOperation {

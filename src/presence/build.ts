@@ -1,7 +1,14 @@
 import type { Config } from "../config.js";
 import type { Snapshot } from "../state.js";
 import { appAsset, assetForLanguage, badgeForKind } from "./assets.js";
-import { clampField, compact, format, resolveVariables, visibleOperations } from "./format.js";
+import {
+  clampField,
+  claudeConcurrentOps,
+  compact,
+  format,
+  resolveVariables,
+  visibleOperations,
+} from "./format.js";
 import { focusOperation, partySize } from "./rotate.js";
 import { select } from "./select.js";
 
@@ -83,6 +90,9 @@ export function build(
   if (kind === "cursorAi") {
     const size = partySize(visibleOperations(snapshot, config).length);
     if (size) activity.party = { size };
+  } else if (kind === "claudeCode") {
+    const size = partySize(claudeConcurrentOps(snapshot.claudeLive).length);
+    if (size) activity.party = { size };
   }
 
   return activity;
@@ -126,6 +136,8 @@ function claudeHoverText(snapshot: Snapshot, config: Config): string | null {
 
   const parts: string[] = [];
   if (live.model && config.activity.model) parts.push(live.model);
+  const n = claudeConcurrentOps(live).length;
+  if (n > 1) parts.push(`${n} ops`);
   if (live.tokens && config.claudeCode.showTokens && config.activity.tokens) {
     parts.push(`${compact(live.tokens.input)} in / ${compact(live.tokens.output)} out`);
     parts.push(`${live.tokens.usedPercentage}% ctx`);
@@ -154,8 +166,22 @@ function startFor(
   now: number,
 ): number {
   // The sidecar knows when the session actually began; the terminal watcher
-  // only knows when it noticed.
-  if (kind === "claudeCode" && snapshot.claudeLive) return snapshot.claudeLive.startedAt;
+  // only knows when it noticed. Parallel agents: timer follows the focused op.
+  if (kind === "claudeCode" && snapshot.claudeLive) {
+    const concurrent = claudeConcurrentOps(snapshot.claudeLive);
+    if (concurrent.length > 1) {
+      const focused = focusOperation(
+        concurrent.map((op) => ({
+          id: op.sessionId,
+          since: op.since,
+          tool: op.tool,
+        })),
+        now,
+      );
+      if (focused?.since) return focused.since;
+    }
+    return snapshot.claudeLive.startedAt;
+  }
   if (kind === "claudeCode" && snapshot.claudeCode.since) return snapshot.claudeCode.since;
   if (kind === "cursorAi") {
     // Prefer the focused tool's start — conversation startedAt is hours old.

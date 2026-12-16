@@ -99,6 +99,11 @@ describe("sidecarBelongsToWorkspace", () => {
     assert.equal(sidecarBelongsToWorkspace("/other", folder, []), false);
   });
 
+  it("adopts nothing when no workspace folder is open", () => {
+    assert.equal(sidecarBelongsToWorkspace(`${folder}/src`, undefined, []), false);
+    assert.equal(sidecarBelongsToWorkspace(null, undefined, []), false);
+  });
+
   it("never guesses from IDE locks when cwd is null", () => {
     assert.equal(sidecarBelongsToWorkspace(null, folder, [lock(process.pid)]), false);
   });

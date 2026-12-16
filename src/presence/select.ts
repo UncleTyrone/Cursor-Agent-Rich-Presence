@@ -1,6 +1,6 @@
 import type { ActivityKind, Config } from "../config.js";
 import type { Snapshot } from "../state.js";
-import { visibleOperations } from "./format.js";
+import { busyOperations } from "./format.js";
 
 /**
  * First predicate in `priority` order wins. Priority is config rather than
@@ -23,6 +23,8 @@ import { visibleOperations } from "./format.js";
 export function isClaudeBusy(snapshot: Snapshot): boolean {
   const live = snapshot.claudeLive;
   if (live) {
+    // Parallel Task agents each land in concurrent — any busy row wins.
+    if (live.concurrent.length > 0) return true;
     const activity = live.activity;
     if (!activity) return false;
     // Real tool in flight (or held until PostToolUse flips to thinking).
@@ -53,8 +55,8 @@ export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean
   const live = snapshot.cursorAgentLive;
   if (live !== null) {
     if (live.source === "heuristic") return true;
-    // visibleOperations already drops Tab + Task placeholders.
-    return visibleOperations(snapshot, config).length > 0;
+    // busyOperations: thinking always; other tools honor activity.* toggles.
+    return busyOperations(snapshot, config).length > 0;
   }
   if (snapshot.cursorHooksInstalled) return false;
   return snapshot.cursorAi.active;

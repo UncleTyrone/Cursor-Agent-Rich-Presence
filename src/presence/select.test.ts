@@ -147,6 +147,36 @@ describe("select priority", () => {
     assert.equal(isCursorAgentActive(s, config), false);
     assert.equal(select(s, config), "editing");
   });
+
+  it("still counts mid-turn thinking as busy when activity.thinking is hidden", () => {
+    const thinkingOff = {
+      ...config,
+      activity: { ...config.activity, thinking: false },
+    };
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          {
+            id: "c1:main",
+            parentId: null,
+            kind: "main",
+            tool: null,
+            verb: "thinking",
+            target: null,
+            phase: "thinking",
+            since: now,
+            model: null,
+            category: "thinking",
+          },
+        ],
+      }),
+    });
+    assert.equal(isCursorAgentActive(s, thinkingOff), true);
+    assert.equal(select(s, thinkingOff), "cursorAi");
+  });
 });
 
 describe("busy switching between Claude and Cursor Agent", () => {

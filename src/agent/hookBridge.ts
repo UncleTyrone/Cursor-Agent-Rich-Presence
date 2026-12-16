@@ -158,7 +158,7 @@ export function applyHookEvent(
     const workerShaped =
       !!payload.is_parallel_worker ||
       !!str(payload.subagent_type) ||
-      !!str(payload.subagent_id);
+      sanitizeSubagentId(payload.subagent_id) !== null;
     if (workerShaped && base.operations.some((o) => o.kind === "subagent")) {
       return { ...base, operations: removeOneSubagent(base.operations, payload) };
     }

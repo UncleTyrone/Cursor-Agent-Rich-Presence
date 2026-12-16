@@ -694,4 +694,30 @@ describe("filterAgentSidecarsForWorkspace", () => {
     assert.ok(kept.some((s) => s.conversationId === "worker"));
     assert.equal(kept.some((s) => s.conversationId === "other"), false);
   });
+
+  it("keeps null-cwd workers when the parent sidecar is missing", () => {
+    const w1 = side({
+      conversationId: "w1",
+      parentConversationId: "gone",
+      cwd: null,
+      operations: [op({ id: "w1:main" })],
+    });
+    const w2 = side({
+      conversationId: "w2",
+      parentConversationId: "gone",
+      cwd: null,
+      operations: [op({ id: "w2:main" })],
+    });
+    const foreign = side({
+      conversationId: "foreign",
+      parentConversationId: "gone",
+      cwd: "/elsewhere",
+      operations: [op({ id: "foreign:main" })],
+    });
+    const kept = filterAgentSidecarsForWorkspace([w1, w2, foreign], "/w/app");
+    assert.equal(kept.length, 2);
+    assert.ok(kept.some((s) => s.conversationId === "w1"));
+    assert.ok(kept.some((s) => s.conversationId === "w2"));
+    assert.equal(kept.some((s) => s.conversationId === "foreign"), false);
+  });
 });

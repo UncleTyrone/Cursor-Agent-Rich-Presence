@@ -290,7 +290,11 @@ export function filterAgentSidecarsForWorkspace(
       seen.add(pid);
       if (rooted.has(pid)) return true;
       const parent = byId.get(pid);
-      if (!parent) return false;
+      if (!parent) {
+        // Parent file gone / not live — keep null-cwd (or in-folder) workers so
+        // missing-parent siblings can still merge, matching mergeLiveSidecars.
+        return !s.cwd || belongsTo(s.cwd, folder);
+      }
       if (belongsTo(parent.cwd, folder)) return true;
       pid = parent.parentConversationId;
     }

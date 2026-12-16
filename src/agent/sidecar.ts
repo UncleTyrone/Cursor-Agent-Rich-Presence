@@ -186,11 +186,30 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
         (o.phase === "running" || (o.tool != null && o.phase !== "thinking")),
     ),
   );
+  const isThinkingOp = (o: AgentOperation): boolean =>
+    o.phase === "thinking" || o.category === "thinking";
   const hasThinking = sorted.some((s) =>
-    reapStaleSubagents(s.operations, now).some(
-      (o) => o.phase === "thinking" || o.category === "thinking",
-    ),
+    reapStaleSubagents(s.operations, now).some(isThinkingOp),
   );
+  // One thinking headline: prefer primary, else the freshest sidecar that still thinks.
+  // Do not require primary — Task-only parents with stop'd workers would merge to zero ops.
+  let thinkingSourceId: string | null = null;
+  if (hasThinking) {
+    if (reapStaleSubagents(primary.operations, now).some(isThinkingOp)) {
+      thinkingSourceId = primary.conversationId;
+    } else {
+      let bestAt = -1;
+      for (const s of sorted) {
+        if (
+          reapStaleSubagents(s.operations, now).some(isThinkingOp) &&
+          s.updatedAt >= bestAt
+        ) {
+          bestAt = s.updatedAt;
+          thinkingSourceId = s.conversationId;
+        }
+      }
+    }
+  }
   const ops = new Map<string, AgentOperation>();
   let updatedAt = primary.updatedAt;
   let model = primary.model;
@@ -201,17 +220,12 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
       if (hasRealToolWork) {
         // Busy: drop Task placeholders and thinking; keep real tools (incl. kind:subagent).
         if (isTaskPlaceholder(op)) continue;
-        if (op.phase === "thinking" || op.category === "thinking") continue;
+        if (isThinkingOp(op)) continue;
       } else {
         // Idle: keep Task-only visibility (delegating before workers emit tools).
         // Prefer a thinking headline over leftover "delegating" once stop has fired.
         if (hasThinking && isTaskPlaceholder(op)) continue;
-        if (
-          (op.phase === "thinking" || op.category === "thinking") &&
-          s.conversationId !== primary.conversationId
-        ) {
-          continue;
-        }
+        if (isThinkingOp(op) && s.conversationId !== thinkingSourceId) continue;
       }
       ops.set(op.id, op);
     }

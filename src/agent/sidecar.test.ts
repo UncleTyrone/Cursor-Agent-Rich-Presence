@@ -337,6 +337,42 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.tool === "Task"));
   });
 
+  it("keeps worker thinking when a Task-only parent has none", () => {
+    const parent = side({
+      conversationId: "parent",
+      startedAt: now - 5_000,
+      updatedAt: now - 500,
+      operations: [
+        op({
+          id: "parent:main",
+          tool: "Task",
+          verb: "delegating to a subagent",
+          category: "task",
+        }),
+      ],
+    });
+    const worker = side({
+      conversationId: "worker",
+      parentConversationId: "parent",
+      startedAt: now - 1_000,
+      updatedAt: now,
+      operations: [
+        op({
+          id: "worker:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
+    });
+    const merged = mergeLiveSidecars([parent, worker], now);
+    assert.ok(merged);
+    assert.equal(merged.operations.length, 1);
+    assert.equal(merged.operations[0]?.id, "worker:main");
+    assert.equal(merged.operations.some((o) => o.tool === "Task"), false);
+  });
+
   it("prefers a busy family over a fresher empty sessionStart", () => {
     const busy = side({
       conversationId: "busy",

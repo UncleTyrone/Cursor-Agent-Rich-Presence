@@ -66,6 +66,22 @@ describe("claude code payload", () => {
     );
   });
 
+  it("THE BUG: editing ignores fileOpenedAt so Bugbot file opens cannot zero the timer", () => {
+    const boot = now - 10 * 60_000;
+    const s = snapshot({
+      editor: editor(),
+      sessionStartedAt: boot,
+      // Agent/Bugbot opened a file → editor stamped fileOpenedAt = now.
+      fileOpenedAt: now,
+    });
+    const withReset = {
+      ...config,
+      elapsedTimeResetsOnFileChange: true,
+    };
+    assert.equal(build(s, withReset)!.startTimestamp, boot);
+    assert.equal(build(s, withReset)!.details.startsWith("Editing"), true);
+  });
+
   it("shows Claude thinking mid-turn when activity is thinking", () => {
     const s = snapshot({
       editor: editor(),

@@ -699,10 +699,10 @@ describe("mergeLiveSidecars", () => {
     );
   });
 
-  it("THE BUG: 1 agent → Editing → 3 — quiet clear must not null while peer thinks", () => {
-    // Both hooks quiet (partyQuiet); writer leftover Write; searcher still has
-    // mid-turn thinking on disk. Old stillBusy only saw focus ops (thinking
-    // already stripped for rotation) → null → Discord Editing.
+  it("THE BUG: post-done Write/Read/thinking must clear to editing (live disk)", () => {
+    // Exact leftover shape after parallel LIVE TEST "DONE": writer Write running,
+    // searcher Read running, shell thinking. Old quiet-clear kept thinkingAlive
+    // and partyCount still counted Write/Read peers → Discord hung on 3 agents.
     const writer = side({
       conversationId: "writer",
       parentConversationId: null,
@@ -714,7 +714,6 @@ describe("mergeLiveSidecars", () => {
           id: "writer:main",
           tool: "Write",
           verb: "writing",
-          target: "a.ts",
           category: "write",
           since: now - 30_000,
         }),
@@ -725,11 +724,26 @@ describe("mergeLiveSidecars", () => {
       parentConversationId: null,
       cwd: "/w",
       startedAt: now - PARALLEL_SPAWN_MS - 9_000,
-      // Sidecar updatedAt quiet, but thinking op still within THINKING_STALE_MS.
       updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
           id: "searcher:main",
+          tool: "Read",
+          verb: "reading",
+          category: "read",
+          since: now - 25_000,
+        }),
+      ],
+    });
+    const shell = side({
+      conversationId: "shell",
+      parentConversationId: null,
+      cwd: "/w",
+      startedAt: now - PARALLEL_SPAWN_MS - 8_000,
+      updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
+      operations: [
+        op({
+          id: "shell:main",
           tool: null,
           verb: "thinking",
           phase: "thinking",
@@ -738,17 +752,10 @@ describe("mergeLiveSidecars", () => {
         }),
       ],
     });
-    const merged = mergeLiveSidecars([writer, searcher], now);
-    assert.ok(merged, "must not flash Editing while a peer is mid-turn thinking");
-    assert.equal(merged.partyCount, 2);
-    assert.ok(
-      merged.operations.some((o) => o.phase === "thinking"),
-      "focus card needs thinking so select() stays on cursorAi",
-    );
     assert.equal(
-      merged.operations.some((o) => o.tool === "Write"),
-      false,
-      "leftover Write must still clear",
+      mergeLiveSidecars([writer, searcher, shell], now),
+      null,
+      "done party with leftover file tools + thinking must go to editing",
     );
   });
 

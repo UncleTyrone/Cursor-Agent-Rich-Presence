@@ -121,9 +121,8 @@ export const PARALLEL_SPAWN_MS = 15_000;
 export const AGENT_ABANDONED_RUNNING_MS = 20_000;
 /**
  * Whole merged party quiet this long ⇒ strip leftover Write/Read/thinking and
- * return null (editing). Same-hash reaffirmation of a dead Read was wiping
- * deferred Editing every scan. Live Shells are kept so Start-Sleep gaps do not
- * flash Editing mid-parallel-run.
+ * return null (editing). Live Shells stay (between-tool sleep). A lone mid-turn
+ * thinker with no leftover file tools also stays — models think >2s without hooks.
  */
 export const PARTY_QUIET_CLEAR_MS = 2_000;
 
@@ -365,15 +364,17 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   }
 
   let operations = reapStaleSubagents([...ops.values()], now);
-  // Party finished (no hooks from anyone) but Task workers left phase:running
-  // Write/Read on disk. Re-emitting that card same-hash-cleared deferred Editing
-  // every scan. Strip abandoned *file* tools when the whole party is quiet; keep
-  // Shell (between-tool sleeps) and mid-turn thinking.
+  // THE AHA (live disk after parallel "DONE"):
+  //   writer: phase:running Write, searcher: phase:running Read, shell: thinking
+  //   — all hooks quiet. Workers skip stop, short tools keep phase:running.
+  // Old quiet-clear stripped Write/Read from the focus card but still counted
+  // those peers + kept thinkingAlive → Discord hung on "3 agents" ~5–10s.
   //
-  // THE BUG: spawn grace used to block quiet-clear for the entire PARALLEL_SPAWN_MS
-  // after startedAt — Discord stayed on "3 agents" for 5–15s after everyone
-  // finished. Only hold the card when an empty peer is still coming online, or
-  // a lone agent is still inside its own spawn window (peer not on disk yet).
+  // Fix: when the whole party is quiet, only an in-flight Shell keeps it
+  // (between-tool sleep). Leftover Write/Read/thinking clear to editing.
+  // Exception: a lone mid-turn thinker (no leftover file tools) must stay —
+  // LLMs think >2s without hooks; do not flash Editing mid-reply.
+  // Mid-spawn empty/lone peers still get a brief keep so Editing does not flash.
   const pendingEmptyPeer = sidecars.some(
     (s) =>
       now - s.startedAt <= PARALLEL_SPAWN_MS && familyPresence([s], now) === 0,
@@ -382,28 +383,15 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     sorted.length === 1 && now - (sorted[0]?.startedAt ?? 0) <= PARALLEL_SPAWN_MS;
   const partyQuiet = now - updatedAt > PARTY_QUIET_CLEAR_MS;
   if (partyQuiet) {
-    operations = operations.filter(
-      (o) => o.phase !== "running" || isShellRunningOp(o),
-    );
-    // THE BUG: focus ops already dropped thinking (rotation). stillBusy used to
-    // inspect only that stripped list, so leftover Write/Read clear → null →
-    // Editing while peers were mid-turn thinking. Check raw sidecars for think.
-    const focusBusy = operations.some(
-      (o) =>
-        o.category !== "tab" &&
-        !isTaskPlaceholder(o) &&
-        (o.phase === "running" ||
-          o.phase === "thinking" ||
-          o.category === "thinking" ||
-          (o.tool != null && o.phase !== "thinking")),
-    );
-    const thinkingAlive = sorted.some((s) =>
-      reapStaleSubagents(s.operations, now).some(isThinkingOp),
-    );
-    if (!focusBusy && !thinkingAlive) {
-      if (!pendingEmptyPeer && !aloneInSpawnWindow) return null;
-      // Mid-spawn: keep a visible op so select() stays on cursorAi (not Editing).
-      if (operations.length === 0) {
+    operations = operations.filter((o) => isShellRunningOp(o));
+    if (operations.length === 0) {
+      const midTurnThinker =
+        sorted.length === 1 &&
+        !hasRealToolWork &&
+        reapStaleSubagents(sorted[0]!.operations, now).some(isThinkingOp);
+      if (midTurnThinker) {
+        operations = reapStaleSubagents(sorted[0]!.operations, now).filter(isThinkingOp);
+      } else if (pendingEmptyPeer || aloneInSpawnWindow) {
         const keep =
           sorted
             .flatMap((s) => reapStaleSubagents(s.operations, now))
@@ -415,24 +403,23 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
             ) ?? null;
         if (keep) operations = [keep];
         else return null;
-      }
-    }
-    // Put thinking back on the card so select() stays cursorAi (empty ops → Editing).
-    if (operations.length === 0 && thinkingAlive && thinkingSourceId) {
-      const src = sorted.find((s) => s.conversationId === thinkingSourceId) ?? sorted[0];
-      if (src) {
-        const thinkOp = reapStaleSubagents(src.operations, now).find(isThinkingOp);
-        if (thinkOp) operations = [thinkOp];
+      } else {
+        return null;
       }
     }
   }
 
-  // Running/thinking peers, plus empty peers still inside the spawn window.
-  const partyCount = sorted.filter(
-    (s) =>
-      familyPresence([s], now) >= 1 ||
-      (now - s.startedAt <= PARALLEL_SPAWN_MS && familyPresence([s], now) === 0),
-  ).length;
+  // Quiet party size = live Shells only (or the mid-turn/spawn keep above).
+  // Never count quiet leftover Write/Read/thinking peers — that was the hang.
+  const partyCount = partyQuiet
+    ? sorted.filter((s) =>
+        reapStaleSubagents(s.operations, now).some(isShellRunningOp),
+      ).length || (operations.length > 0 ? 1 : 0)
+    : sorted.filter(
+        (s) =>
+          familyPresence([s], now) >= 1 ||
+          (now - s.startedAt <= PARALLEL_SPAWN_MS && familyPresence([s], now) === 0),
+      ).length;
 
   return {
     version: AGENT_SIDECAR_VERSION,

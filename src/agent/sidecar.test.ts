@@ -166,6 +166,77 @@ describe("mergeLiveSidecars", () => {
     assert.equal(fresher.conversationId, "peer");
     assert.equal(fresher.operations.some((o) => o.id === "parent:main"), false);
   });
+
+  it("prefers a busy family over a fresher empty sessionStart", () => {
+    const busy = side({
+      conversationId: "busy",
+      startedAt: now - 60_000,
+      updatedAt: now - 5_000,
+      operations: [op({ id: "busy:main" })],
+    });
+    const empty = side({
+      conversationId: "empty",
+      startedAt: now,
+      updatedAt: now,
+      operations: [],
+    });
+    const merged = mergeLiveSidecars([busy, empty], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "busy");
+    assert.ok(merged.operations.some((o) => o.id === "busy:main"));
+  });
+
+  it("merges sibling workers when the parent sidecar is missing", () => {
+    const w1 = side({
+      conversationId: "w1",
+      parentConversationId: "gone",
+      startedAt: now - 2000,
+      updatedAt: now - 100,
+      operations: [op({ id: "w1:main", tool: "Read", category: "read" })],
+    });
+    const w2 = side({
+      conversationId: "w2",
+      parentConversationId: "gone",
+      startedAt: now - 1000,
+      updatedAt: now,
+      operations: [op({ id: "w2:main" })],
+    });
+    const merged = mergeLiveSidecars([w1, w2], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "w1");
+    assert.equal(merged.parentConversationId, null);
+    assert.equal(merged.operations.length, 2);
+    assert.ok(merged.operations.some((o) => o.id === "w1:main"));
+    assert.ok(merged.operations.some((o) => o.id === "w2:main"));
+  });
+
+  it("includes nested descendants in a parent family", () => {
+    const a = side({
+      conversationId: "a",
+      startedAt: now - 3000,
+      updatedAt: now - 200,
+      operations: [op({ id: "a:main", tool: "Task", category: "task" })],
+    });
+    const b = side({
+      conversationId: "b",
+      parentConversationId: "a",
+      startedAt: now - 2000,
+      updatedAt: now - 100,
+      operations: [op({ id: "b:main", tool: "Task", category: "task" })],
+    });
+    const c = side({
+      conversationId: "c",
+      parentConversationId: "b",
+      startedAt: now - 1000,
+      updatedAt: now,
+      operations: [op({ id: "c:main" })],
+    });
+    const merged = mergeLiveSidecars([a, b, c], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "a");
+    assert.equal(merged.operations.length, 3);
+    assert.ok(merged.operations.some((o) => o.id === "c:main"));
+  });
 });
 
 describe("reapStaleSubagents", () => {

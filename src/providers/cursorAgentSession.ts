@@ -58,7 +58,8 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
       this.store.patch({ cursorAgentLive: null });
       this.store.flush();
     } else if (!wasActive && nowActive) {
-      this.start();
+      // Drop zombies rewritten by in-flight bridges after the disable clear.
+      this.start({ purge: true });
     }
   }
 
@@ -66,8 +67,9 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     return hooksLiveEnabled(this.config, this.store.current.cursorHooksInstalled);
   }
 
-  private start(): void {
+  private start(opts: { purge?: boolean } = {}): void {
     if (!this.liveEnabled() || this.watcher) return;
+    if (opts.purge) this.clearSidecarFiles();
     try {
       fs.mkdirSync(this.dir, { recursive: true });
       this.watcher = fs.watch(this.dir, () => this.refresh());

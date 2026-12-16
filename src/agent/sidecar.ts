@@ -85,46 +85,77 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
   };
 }
 
+/** True when the family still has real tool/worker activity (not empty/thinking-only). */
+function familyHasWork(family: readonly AgentSidecar[]): boolean {
+  return family.some((s) =>
+    s.operations.some(
+      (o) => o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking"),
+    ),
+  );
+}
+
+/**
+ * Walk parentConversationId to a family key. Missing parents (stale/reaped) still
+ * group siblings that share the same parent id. Self-refs stop at self.
+ */
+function familyKey(s: AgentSidecar, byId: Map<string, AgentSidecar>): string {
+  const seen = new Set<string>();
+  let cur: AgentSidecar = s;
+  for (;;) {
+    if (seen.has(cur.conversationId)) return cur.conversationId;
+    seen.add(cur.conversationId);
+    const p = cur.parentConversationId;
+    if (!p || p === cur.conversationId) return cur.conversationId;
+    const parent = byId.get(p);
+    if (!parent) return p;
+    cur = parent;
+  }
+}
+
 /**
  * Worker tool hooks use a new conversation_id while subagentStart/Stop keep the
- * parent id. Merge the most recently active parent family via explicit
- * `parentConversationId` links only (ignoring Cursor's self-ref on the parent).
- * Never guess same-cwd "orphan" workers — that merges independent Agent chats.
+ * parent id. Merge via explicit parent links (transitive), including siblings
+ * whose parent sidecar is gone. Never guess same-cwd orphans.
+ * Prefer a family that still has running/worker ops over a fresher empty chat.
  * Drop parent `kind:"subagent"` rows when real child sidecars exist.
  */
 export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number = Date.now()): AgentSidecar | null {
   if (sidecars.length === 0) return null;
   const byId = new Map(sidecars.map((s) => [s.conversationId, s]));
 
-  const isRoot = (s: AgentSidecar): boolean => {
-    const p = s.parentConversationId;
-    // Cursor sets parent_conversation_id === conversation_id on the parent.
-    return !p || p === s.conversationId || !byId.has(p);
-  };
-
-  const linkedChildOf = (rootId: string, s: AgentSidecar): boolean =>
-    !!s.parentConversationId &&
-    s.parentConversationId === rootId &&
-    s.conversationId !== rootId;
-
-  const roots = sidecars.filter(isRoot);
-  if (roots.length === 0) return null;
+  const groups = new Map<string, AgentSidecar[]>();
+  for (const s of sidecars) {
+    const key = familyKey(s, byId);
+    const list = groups.get(key);
+    if (list) list.push(s);
+    else groups.set(key, [s]);
+  }
 
   let best: AgentSidecar[] = [];
   let bestScore = -1;
-  for (const root of roots) {
-    const linked = sidecars.filter((s) => linkedChildOf(root.conversationId, s));
-    const family = [root, ...linked];
+  let bestWork = -1;
+  for (const family of groups.values()) {
+    const work = familyHasWork(family) ? 1 : 0;
     const score = Math.max(...family.map((s) => s.updatedAt));
-    // Prefer fresher activity; on a tie keep the larger linked family.
-    if (score > bestScore || (score === bestScore && family.length > best.length)) {
+    if (
+      work > bestWork ||
+      (work === bestWork && score > bestScore) ||
+      (work === bestWork && score === bestScore && family.length > best.length)
+    ) {
+      bestWork = work;
       bestScore = score;
       best = family;
     }
   }
+  if (best.length === 0) return null;
 
   const sorted = [...best].sort((a, b) => a.startedAt - b.startedAt);
-  const primary = sorted[0];
+  // Prefer a real root sidecar as primary when the family key is a missing parent.
+  const primary =
+    sorted.find((s) => {
+      const p = s.parentConversationId;
+      return !p || p === s.conversationId;
+    }) ?? sorted[0];
   if (!primary) return null;
   const childIds = new Set(
     best.filter((s) => s.conversationId !== primary.conversationId).map((s) => s.conversationId),
@@ -148,7 +179,9 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
     parentConversationId:
       primary.parentConversationId === primary.conversationId
         ? null
-        : primary.parentConversationId,
+        : primary.parentConversationId && !byId.has(primary.parentConversationId)
+          ? null
+          : primary.parentConversationId,
     pid: primary.pid,
     cwd: primary.cwd,
     model,

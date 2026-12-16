@@ -864,21 +864,21 @@ describe("mergeLiveSidecars", () => {
   });
 
   it("THE BUG: unrelated new sessionStart must not latch a finished party's leftover Write", () => {
-    // Finished parallel leftovers quiet-clear to Editing. A brand-new empty
-    // Agent chat in the same workspace used to trip pendingEmptyPeer on all
-    // sidecars and keep stale Write for ~PARALLEL_SPAWN_MS.
+    // Quick parallel run finishes inside PARALLEL_SPAWN_MS; leftovers quiet-clear
+    // to Editing. A brand-new empty Agent chat used to join via spawnExtras
+    // (startedAt still within 15s of the party) and re-latch stale Write.
     const writer = side({
       conversationId: "writer",
       parentConversationId: null,
       cwd: "/w",
-      startedAt: now - PARALLEL_SPAWN_MS - 10_000,
+      startedAt: now - 10_000,
       updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
           id: "writer:main",
           tool: "Write",
           category: "write",
-          since: now - 30_000,
+          since: now - 8_000,
         }),
       ],
     });
@@ -886,14 +886,14 @@ describe("mergeLiveSidecars", () => {
       conversationId: "searcher",
       parentConversationId: null,
       cwd: "/w",
-      startedAt: now - PARALLEL_SPAWN_MS - 9_000,
+      startedAt: now - 9_000,
       updatedAt: now - PARTY_QUIET_CLEAR_MS - 500,
       operations: [
         op({
           id: "searcher:main",
           tool: "Read",
           category: "read",
-          since: now - 25_000,
+          since: now - 7_000,
         }),
       ],
     });

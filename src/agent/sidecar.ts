@@ -292,16 +292,27 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
   {
     const inBest = new Set(best.map((s) => s.conversationId));
     const anchorStart = Math.max(...best.map((s) => s.startedAt));
+    const bestLastActive = Math.max(...best.map((s) => s.updatedAt));
     const spawnExtras: AgentSidecar[] = [];
     for (const f of families) {
       if (f.some((s) => inBest.has(s.conversationId))) continue;
       const maxStarted = Math.max(...f.map((s) => s.startedAt));
       if (
-        Math.abs(anchorStart - maxStarted) <= PARALLEL_SPAWN_MS &&
-        now - maxStarted <= PARALLEL_SPAWN_MS
+        Math.abs(anchorStart - maxStarted) > PARALLEL_SPAWN_MS ||
+        now - maxStarted > PARALLEL_SPAWN_MS
       ) {
-        spawnExtras.push(...f);
+        continue;
       }
+      // Empty new Agent chats must not join a leftover party that already went
+      // quiet — that re-latched stale Write via pendingEmptyPeer for ~15s.
+      // Co-spawned empties start while the party is still (or just) active.
+      if (
+        familyPresence(f, now) === 0 &&
+        maxStarted > bestLastActive + PARTY_QUIET_CLEAR_MS
+      ) {
+        continue;
+      }
+      spawnExtras.push(...f);
     }
     if (spawnExtras.length > 0) best = [...best, ...spawnExtras];
   }

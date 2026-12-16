@@ -9,7 +9,9 @@
  * It was `main` up to 0.1.1, which made the comment above a description of the
  * intent rather than of the code. Bump this in the same commit as the version.
  */
-const ASSET_REF = "v0.2.2";
+// Pin to a real commit on this fork — a missing tag (e.g. deleted v0.2.2) 404s
+// every icon and Discord shows a blank large image.
+const ASSET_REF = "1e0963d0eb7f5462549e0920be7d400af495a763";
 const ASSET_BASE = `https://cdn.jsdelivr.net/gh/UncleTyrone/Cursor-Ultimate-Rich-Presence@${ASSET_REF}/assets`;
 
 export interface Asset {

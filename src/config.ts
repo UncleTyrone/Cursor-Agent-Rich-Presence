@@ -59,7 +59,9 @@ export function readConfig(): Config {
     enabled: c.get<boolean>("enabled", true),
     applicationId,
     showElapsedTime: c.get<boolean>("showElapsedTime", true),
-    elapsedTimeResetsOnFileChange: c.get<boolean>("elapsedTimeResetsOnFileChange", false),
+    // Default true: Discord's timer should track the current file/activity, not
+    // how long Cursor has been open (that read as "19:58" on a fresh open).
+    elapsedTimeResetsOnFileChange: c.get<boolean>("elapsedTimeResetsOnFileChange", true),
     idleTimeoutSeconds: Math.max(0, c.get<number>("idleTimeoutSeconds", 300)),
     idleBehavior: c.get<IdleBehavior>("idleBehavior", "showIdle"),
     detectClaudeCode: c.get<boolean>("detectClaudeCode", true),

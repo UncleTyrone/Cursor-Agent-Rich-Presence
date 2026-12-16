@@ -85,13 +85,23 @@ export function sidecarToLive(sidecar: AgentSidecar, now: number = Date.now()): 
   };
 }
 
-/** True when the family still has real tool/worker activity (not empty/thinking-only). */
-function familyHasWork(family: readonly AgentSidecar[], now: number): boolean {
-  return family.some((s) =>
-    reapStaleSubagents(s.operations, now).some(
-      (o) => o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking"),
-    ),
-  );
+/**
+ * Presence rank for family selection: 2 = running/worker tools, 1 = thinking,
+ * 0 = empty. Thinking must beat a fresher empty sessionStart so stop→thinking
+ * is not blanked when another chat opens.
+ */
+function familyPresence(family: readonly AgentSidecar[], now: number): number {
+  let rank = 0;
+  for (const s of family) {
+    for (const o of reapStaleSubagents(s.operations, now)) {
+      if (o.phase === "running" || o.kind === "subagent" || (o.tool != null && o.phase !== "thinking")) {
+        rank = Math.max(rank, 2);
+      } else if (o.phase === "thinking" || o.category === "thinking") {
+        rank = Math.max(rank, 1);
+      }
+    }
+  }
+  return rank;
 }
 
 /**
@@ -116,7 +126,7 @@ function familyKey(s: AgentSidecar, byId: Map<string, AgentSidecar>): string {
  * Worker tool hooks use a new conversation_id while subagentStart/Stop keep the
  * parent id. Merge via explicit parent links (transitive), including siblings
  * whose parent sidecar is gone. Never guess same-cwd orphans.
- * Prefer a family that still has running/worker ops over a fresher empty chat.
+ * Prefer running work, then thinking, over a fresher empty sessionStart.
  * Drop parent `kind:"subagent"` rows when real child sidecars exist.
  */
 export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number = Date.now()): AgentSidecar | null {
@@ -133,16 +143,16 @@ export function mergeLiveSidecars(sidecars: readonly AgentSidecar[], now: number
 
   let best: AgentSidecar[] = [];
   let bestScore = -1;
-  let bestWork = -1;
+  let bestPresence = -1;
   for (const family of groups.values()) {
-    const work = familyHasWork(family, now) ? 1 : 0;
+    const presence = familyPresence(family, now);
     const score = Math.max(...family.map((s) => s.updatedAt));
     if (
-      work > bestWork ||
-      (work === bestWork && score > bestScore) ||
-      (work === bestWork && score === bestScore && family.length > best.length)
+      presence > bestPresence ||
+      (presence === bestPresence && score > bestScore) ||
+      (presence === bestPresence && score === bestScore && family.length > best.length)
     ) {
-      bestWork = work;
+      bestPresence = presence;
       bestScore = score;
       best = family;
     }

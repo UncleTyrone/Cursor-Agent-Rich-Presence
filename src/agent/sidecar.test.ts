@@ -186,6 +186,33 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged.operations.some((o) => o.id === "busy:main"));
   });
 
+  it("prefers thinking over a fresher empty sessionStart", () => {
+    const thinking = side({
+      conversationId: "thinking",
+      startedAt: now - 60_000,
+      updatedAt: now - 5_000,
+      operations: [
+        op({
+          id: "thinking:main",
+          tool: null,
+          verb: "thinking",
+          phase: "thinking",
+          category: "thinking",
+        }),
+      ],
+    });
+    const empty = side({
+      conversationId: "empty",
+      startedAt: now,
+      updatedAt: now,
+      operations: [],
+    });
+    const merged = mergeLiveSidecars([thinking, empty], now);
+    assert.ok(merged);
+    assert.equal(merged.conversationId, "thinking");
+    assert.equal(merged.operations[0]?.phase, "thinking");
+  });
+
   it("does not treat stale-only subagent rows as busy work", () => {
     const stale = side({
       conversationId: "stale",

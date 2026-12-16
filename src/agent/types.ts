@@ -78,6 +78,8 @@ export function verbForTool(tool: string | null): string {
     Grep: "searching",
     Glob: "looking for files",
     TodoWrite: "updating the plan",
+    TabRead: "reading",
+    TabWrite: "editing",
   };
   if (map[tool]) return map[tool]!;
   if (tool.startsWith("MCP:") || tool.startsWith("mcp:")) return "using MCP";

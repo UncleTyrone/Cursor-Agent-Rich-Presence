@@ -117,6 +117,8 @@ export function applyHookEvent(
     event === "beforeShellExecution" ||
     event === "beforeMCPExecution" ||
     event === "beforeReadFile" ||
+    event === "beforeTabFileRead" ||
+    event === "afterTabFileEdit" ||
     event === "subagentStart"
   ) {
     const op = operationFromStart(payload, conversationId, model, now);
@@ -190,7 +192,9 @@ function operationFromStart(
   let tool =
     str(payload.tool_name) ??
     (event === "beforeShellExecution" ? "Shell" : null) ??
-    (event === "subagentStart" ? "Task" : null);
+    (event === "subagentStart" ? "Task" : null) ??
+    (event === "beforeTabFileRead" ? "TabRead" : null) ??
+    (event === "afterTabFileEdit" ? "TabWrite" : null);
   if (tool && (event === "beforeMCPExecution" || event === "afterMCPExecution")) {
     if (!/^mcp:/i.test(tool)) tool = `MCP:${tool}`;
   }

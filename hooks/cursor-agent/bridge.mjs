@@ -57,6 +57,8 @@ const VERBS = {
   Grep: "searching",
   Glob: "looking for files",
   TodoWrite: "updating the plan",
+  TabRead: "reading",
+  TabWrite: "editing",
 };
 
 if (argv[1] && import.meta.url === pathToFileURL(argv[1]).href) main();
@@ -210,6 +212,8 @@ function applyPayloadLocked(payload, conversationId, event) {
     event === "beforeShellExecution" ||
     event === "beforeMCPExecution" ||
     event === "beforeReadFile" ||
+    event === "beforeTabFileRead" ||
+    event === "afterTabFileEdit" ||
     event === "subagentStart"
   ) {
     const op = startOp(payload, conversationId, model, now);
@@ -259,6 +263,8 @@ function startOp(payload, conversationId, model, now) {
   if (!tool && event === "beforeShellExecution") tool = "Shell";
   if (!tool && event === "subagentStart") tool = "Task";
   if (!tool && event === "beforeReadFile") tool = "Read";
+  if (!tool && event === "beforeTabFileRead") tool = "TabRead";
+  if (!tool && event === "afterTabFileEdit") tool = "TabWrite";
   // beforeMCPExecution often sends a bare server tool name; normalize so
   // category/verb match preToolUse's `MCP:<tool>` form and activity.mcp works.
   if (tool && (event === "beforeMCPExecution" || event === "afterMCPExecution")) {

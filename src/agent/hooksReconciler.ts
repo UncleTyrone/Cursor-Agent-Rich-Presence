@@ -31,6 +31,8 @@ const OBSERVE_EVENTS = [
   "afterMCPExecution",
   "beforeReadFile",
   "afterFileEdit",
+  "beforeTabFileRead",
+  "afterTabFileEdit",
   "subagentStart",
   "subagentStop",
   "stop",

@@ -36,4 +36,10 @@ describe("reconcileHooksJson", () => {
     const twice = reconcileHooksJson(once, "/bridge.mjs", true);
     assert.equal(twice.hooks!.preToolUse!.length, 1);
   });
+
+  it("registers Tab file hooks for activity.tab", () => {
+    const out = reconcileHooksJson(null, "/bridge.mjs", true);
+    assert.ok(out.hooks!.beforeTabFileRead?.some((e) => e._cursor2discord === HOOK_MARKER));
+    assert.ok(out.hooks!.afterTabFileEdit?.some((e) => e._cursor2discord === HOOK_MARKER));
+  });
 });

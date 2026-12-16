@@ -67,6 +67,7 @@ export class ClaudeSessionProvider implements vscode.Disposable {
     if (wasEnabled && !config.claudeCode.liveActivity) {
       this.stop();
       this.store.patch({ claudeLive: null });
+      this.store.flush();
     } else if (!wasEnabled && config.claudeCode.liveActivity) {
       this.start();
     }

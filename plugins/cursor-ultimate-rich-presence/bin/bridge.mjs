@@ -342,7 +342,7 @@ function fromStatusLine(payload) {
     cwd: str(payload.workspace?.current_dir) ?? str(payload.cwd),
     updatedAt: Date.now(),
     runtime: isIdeEntrypoint() ? "ide" : "cli",
-    sessionTitle: str(payload.session_name),
+    sessionTitle: redactIfSecret(str(payload.session_name)),
     model: str(payload.model?.display_name),
     durationMs: num(cost.total_duration_ms),
     tokens:

@@ -43,6 +43,15 @@ export class DiscordClient implements vscode.Disposable {
 
   async connect(applicationId: string): Promise<void> {
     if (this.disposed) return;
+    // Changing applicationId while connected used to no-op in openSocket
+    // (already connected) — Discord kept the old app until manual reconnect.
+    if (
+      this.applicationId !== undefined &&
+      this.applicationId !== applicationId &&
+      (this.state === "connected" || this.state === "connecting")
+    ) {
+      await this.disconnect();
+    }
     this.applicationId = applicationId;
     await this.openSocket();
   }

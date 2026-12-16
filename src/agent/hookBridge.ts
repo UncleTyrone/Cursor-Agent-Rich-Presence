@@ -167,14 +167,23 @@ export function applyHookEvent(
     return { ...base, operations: upsertOp(ops, op) };
   }
 
-  if (
-    event === "postToolUse" ||
-    event === "afterShellExecution" ||
-    event === "afterMCPExecution"
-  ) {
-    // Keep the tool on the card. Flipping to thinking here made sub-second
-    // Write/Read/Grep invisible (only Shell lasted long enough). Mid-turn
-    // thinking comes from afterAgentThought / afterAgentResponse.
+  if (event === "afterShellExecution" || event === "afterMCPExecution") {
+    // Match production hooks/cursor-agent/bridge.mjs — Shell/MCP finished or
+    // cancelled must not stick as phase:running until the long shell TTL.
+    return endLongRunningTool(base, conversationId, payload, model, now);
+  }
+
+  if (event === "postToolUse") {
+    const tool = str(payload.tool_name);
+    // Same cancel/finish path for Shell/Bash/MCP when Cursor skips afterShell*.
+    // Short tools keep the verb for Discord coalesce (toolHold on the reader).
+    if (
+      tool === "Shell" ||
+      tool === "Bash" ||
+      (tool != null && /^mcp:/i.test(tool))
+    ) {
+      return endLongRunningTool(base, conversationId, payload, model, now);
+    }
     return base;
   }
 
@@ -350,6 +359,29 @@ function opId(conversationId: string, payload: HookPayload, tool: string | null)
     return `${conversationId}:tab`;
   }
   return `${conversationId}:main`;
+}
+
+/** Shell/MCP ended — flip to mid-turn thinking (parity with installed bridge). */
+function endLongRunningTool(
+  base: AgentSidecarLike,
+  conversationId: string,
+  payload: HookPayload,
+  model: string | null,
+  now: number,
+): AgentSidecarLike {
+  const sub = subagentOpId(conversationId, payload);
+  if (sub) {
+    return {
+      ...base,
+      operations: upsertOp(
+        base.operations.filter((o) => o.id !== sub),
+        midTurnThinking(sub, `${conversationId}:main`, model, now),
+      ),
+    };
+  }
+  const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+  const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+  return { ...base, operations: upsertOp(ops, thinking) };
 }
 
 function midTurnThinking(

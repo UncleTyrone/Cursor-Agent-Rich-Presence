@@ -31,6 +31,37 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.target, "npm run");
   });
 
+  it("ends Shell on afterShellExecution so cancelled commands do not stick", () => {
+    let state = applyHookEvent(null, {
+      ...base,
+      hook_event_name: "beforeShellExecution",
+      command: "npm test",
+    }, 1) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    assert.equal(state.operations[0]?.tool, "Shell");
+    state = applyHookEvent(
+      state,
+      { ...base, hook_event_name: "afterShellExecution", command: "npm test" },
+      2,
+    ) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    assert.equal(state.operations[0]?.phase, "thinking");
+    assert.equal(state.operations[0]?.tool, null);
+  });
+
+  it("ends Shell on postToolUse (parity with installed bridge)", () => {
+    let state = applyHookEvent(null, {
+      ...base,
+      hook_event_name: "preToolUse",
+      tool_name: "Shell",
+      tool_input: { command: "npm test" },
+    }, 1) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    state = applyHookEvent(
+      state,
+      { ...base, hook_event_name: "postToolUse", tool_name: "Shell" },
+      2,
+    ) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    assert.equal(state.operations[0]?.phase, "thinking");
+  });
+
   it("keeps the tool on postToolUse so short Writes still reach Discord", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");

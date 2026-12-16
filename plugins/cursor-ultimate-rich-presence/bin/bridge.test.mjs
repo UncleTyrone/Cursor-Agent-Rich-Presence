@@ -302,6 +302,14 @@ describe("IDE vs CLI identity", () => {
 });
 
 describe("fromStatusLine", () => {
+  it("redacts secret-shaped session_name", () => {
+    const out = fromStatusLine({
+      session_name: "sk-ant-api03-secretvaluehere1234567890",
+      workspace: { current_dir: "/w" },
+    });
+    assert.equal(out.sessionTitle, null);
+  });
+
   it("never writes a pid — its own parent is a shell that is about to exit", () => {
     // Stamping it here reaped the session between turns: hooks kept the real
     // pid while a tool ran, and the next status line replaced it with a corpse.

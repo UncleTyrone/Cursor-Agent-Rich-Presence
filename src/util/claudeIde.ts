@@ -74,13 +74,16 @@ export function liveIdeLocksFor(
  */
 export function sidecarBelongsToWorkspace(
   cwd: string | null | undefined,
-  folder: string | undefined,
+  folder: string | readonly string[] | undefined,
   _locks: readonly IdeLock[],
 ): boolean {
   // No folder → adopt nothing (same as Cursor agent filter). Empty/untitled
   // windows must not pin another project's Claude session.
+  // Multi-root: match any workspace folder (not only the active editor's root).
   if (!folder) return false;
-  return belongsTo(cwd, folder);
+  const folders = typeof folder === "string" ? [folder] : folder;
+  if (folders.length === 0) return false;
+  return folders.some((f) => belongsTo(cwd, f));
 }
 
 /**

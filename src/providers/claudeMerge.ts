@@ -10,7 +10,10 @@ import {
   sidecarBelongsToWorkspace,
   type IdeLock,
 } from "../util/claudeIde.js";
+import { TOOL_HOLD_MS } from "../presence/toolHold.js";
 import type { ClaudeConcurrentActivity, ClaudeLiveState } from "../state.js";
+
+export type WorkspaceFolderArg = string | readonly string[] | undefined;
 
 /** Null-cwd Task agents must update near a busy rooted sibling — not IDE_STALE alone. */
 export const CLAUDE_ORPHAN_CLUSTER_MS = 15_000;
@@ -90,15 +93,18 @@ function isTaskDelegatingOp(o: ClaudeSidecarOperation): boolean {
  */
 export function filterClaudeSidecarsForWorkspace(
   sidecars: readonly ClaudeSidecarLike[],
-  folder: string | undefined,
+  folder: WorkspaceFolderArg,
   locks: readonly IdeLock[],
   now: number,
   staleMs: number,
 ): ClaudeSidecarLike[] {
-  const live = sidecars.filter((s) => isClaudeSidecarLive(s, now, staleMs, locks, folder));
-  if (!folder) return [];
+  const folders = !folder ? [] : typeof folder === "string" ? [folder] : [...folder];
+  const live = sidecars.filter((s) =>
+    isClaudeSidecarLive(s, now, staleMs, locks, folders[0]),
+  );
+  if (folders.length === 0) return [];
 
-  const rooted = live.filter((s) => sidecarBelongsToWorkspace(s.cwd, folder, locks));
+  const rooted = live.filter((s) => sidecarBelongsToWorkspace(s.cwd, folders, locks));
   if (rooted.length === 0) return [];
 
   const rootedIds = new Set(rooted.map((s) => s.sessionId));
@@ -150,7 +156,7 @@ export function filterClaudeSidecarsForWorkspace(
 /** Card metadata comes from rooted sessions — not from a short-lived Task orphan. */
 function metaFromPool(
   pool: readonly ClaudeSidecarLike[],
-  folder: string | undefined,
+  folder: WorkspaceFolderArg,
   locks: readonly IdeLock[],
 ): {
   sessionId: string;
@@ -205,9 +211,54 @@ export function claudeSidecarPartySlots(s: ClaudeSidecarLike): number {
   return isClaudeActivityBusy(s.activity) ? 1 : 0;
 }
 
+/**
+ * PostToolUse keeps short-tool activity for Discord coalesce but refreshes
+ * updatedAt. After TOOL_HOLD_MS with no new PreToolUse, flip to thinking so
+ * stale "writing X" does not stick through the whole model response.
+ */
+function expireShortToolActivity(
+  s: ClaudeSidecarLike,
+  now: number,
+): ClaudeSidecarLike["activity"] {
+  const a = s.activity;
+  if (!a || a.tool == null) return a;
+  const tool = a.tool;
+  if (tool === "Bash" || tool === "Shell") return a;
+  const since = a.since ?? s.updatedAt;
+  // PostToolUse refreshed updatedAt while keeping PreToolUse since.
+  if (s.updatedAt > since + 50 && now - s.updatedAt > TOOL_HOLD_MS) {
+    return { tool: null, verb: "thinking", target: null, since: s.updatedAt };
+  }
+  return a;
+}
+
+function expireShortToolOps(
+  s: ClaudeSidecarLike,
+  now: number,
+): ClaudeSidecarOperation[] {
+  return busyOps(s).map((o) => {
+    if (o.tool == null || o.tool === "Bash" || o.tool === "Shell") return o;
+    if (o.kind === "agent" && isTaskDelegatingOp(o)) return o;
+    if (s.updatedAt > o.since + 50 && now - s.updatedAt > TOOL_HOLD_MS) {
+      return {
+        ...o,
+        tool: null,
+        verb: "thinking",
+        target: null,
+        since: s.updatedAt,
+      };
+    }
+    return o;
+  });
+}
+
 /** Expand one sidecar into Discord focus/rotation rows (not party size). */
-export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentActivity[] {
-  const busy = busyOps(s);
+export function concurrentFromSidecar(
+  s: ClaudeSidecarLike,
+  now: number = Date.now(),
+): ClaudeConcurrentActivity[] {
+  const activity = expireShortToolActivity(s, now);
+  const busy = expireShortToolOps(s, now).filter((o) => isOpBusy(o));
   if (busy.length > 0) {
     const agents = busy.filter((o) => o.kind === "agent");
     const tasks = busy.filter((o) => o.kind !== "agent" && isTaskDelegatingOp(o));
@@ -216,7 +267,7 @@ export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentAct
     const focus =
       agents.length > 0
         ? agents
-        : tasks.length > 0 && isClaudeActivityBusy(s.activity)
+        : tasks.length > 0 && isClaudeActivityBusy(activity)
           ? tasks
           : other;
     if (focus.length > 0) {
@@ -229,8 +280,8 @@ export function concurrentFromSidecar(s: ClaudeSidecarLike): ClaudeConcurrentAct
       }));
     }
   }
-  if (!isClaudeActivityBusy(s.activity)) return [];
-  const a = s.activity!;
+  if (!isClaudeActivityBusy(activity)) return [];
+  const a = activity!;
   return [
     {
       sessionId: s.sessionId,
@@ -259,7 +310,7 @@ export function claudePoolPartyCount(pool: readonly ClaudeSidecarLike[]): number
 /** Merge all busy Claude sessions into one live state for Discord party/ops. */
 export function mergeClaudeLive(
   sidecars: readonly ClaudeSidecarLike[],
-  folder: string | undefined,
+  folder: WorkspaceFolderArg,
   locks: readonly IdeLock[],
   now: number,
   staleMs: number,
@@ -267,7 +318,9 @@ export function mergeClaudeLive(
   const pool = filterClaudeSidecarsForWorkspace(sidecars, folder, locks, now, staleMs);
   if (pool.length === 0) return null;
 
-  const concurrent: ClaudeConcurrentActivity[] = pool.flatMap(concurrentFromSidecar);
+  const concurrent: ClaudeConcurrentActivity[] = pool.flatMap((s) =>
+    concurrentFromSidecar(s, now),
+  );
   const partyCount = claudePoolPartyCount(pool);
   if (
     concurrent.length === 0 &&
@@ -284,6 +337,7 @@ export function mergeClaudeLive(
 
   const meta = metaFromPool(pool, folder, locks);
   const idlePrimary = [...pool].sort((a, b) => b.updatedAt - a.updatedAt)[0]!;
+  const idleActivity = expireShortToolActivity(idlePrimary, now);
 
   return {
     sessionId: meta.sessionId,
@@ -292,12 +346,12 @@ export function mergeClaudeLive(
     model: meta.model,
     activity: focused
       ? { tool: focused.tool, verb: focused.verb, target: focused.target, since: focused.since }
-      : idlePrimary.activity
+      : idleActivity
         ? {
-            tool: idlePrimary.activity.tool,
-            verb: idlePrimary.activity.verb,
-            target: idlePrimary.activity.target,
-            since: idlePrimary.activity.since,
+            tool: idleActivity.tool,
+            verb: idleActivity.verb,
+            target: idleActivity.target,
+            since: idleActivity.since,
           }
         : null,
     tokens: meta.tokens,

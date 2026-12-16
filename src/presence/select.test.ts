@@ -224,6 +224,16 @@ describe("busy switching between Claude and Cursor Agent", () => {
     assert.equal(select(s, config), "editing");
   });
 
+  it("THE BUG: idleBehavior ignore keeps editing instead of Idle card", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now - 600_000,
+    });
+    const ignore = { ...config, idleBehavior: "ignore" as const };
+    assert.equal(select(s, config), "idle");
+    assert.equal(select(s, ignore), "editing");
+  });
+
   it("keeps Claude when it has a real tool even if Cursor is also busy", () => {
     const s = snapshot({
       editor: editor(),

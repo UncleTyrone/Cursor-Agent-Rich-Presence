@@ -64,6 +64,8 @@ export function isCursorAgentActive(snapshot: Snapshot, config: Config): boolean
 
 export function select(snapshot: Snapshot, config: Config): ActivityKind {
   const idle = isIdle(snapshot, config);
+  // idleBehavior "ignore": keep editing/last non-idle kind instead of Idle card.
+  const treatIdle = idle && config.idleBehavior !== "ignore";
 
   for (const kind of config.priority) {
     switch (kind) {
@@ -77,15 +79,16 @@ export function select(snapshot: Snapshot, config: Config): ActivityKind {
         // No file editor is fine — terminal-only work (typecheck, etc.) still
         // refreshes lastInputAt, and forcing Idle here made Discord's
         // coalesce park Idle on the card for the whole command.
-        if (!idle) return "editing";
+        // "ignore" also lands here when timers fire so Discord stays on editing.
+        if (!treatIdle) return "editing";
         break;
       case "idle":
-        if (idle) return "idle";
+        if (treatIdle) return "idle";
         break;
     }
   }
 
-  return "idle";
+  return treatIdle ? "idle" : "editing";
 }
 
 /**

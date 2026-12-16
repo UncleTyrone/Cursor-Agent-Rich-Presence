@@ -515,16 +515,32 @@ export function reapStaleSubagents(
  * (transitively) belongs — workers often have null/foreign cwd.
  * No folder → nothing (sidecars are global; never adopt every project's Agent).
  */
+function workspaceFolders(
+  folder: string | readonly string[] | undefined,
+): readonly string[] {
+  if (!folder) return [];
+  return typeof folder === "string" ? [folder] : folder;
+}
+
+function cwdInFolders(
+  cwd: string | null | undefined,
+  folders: readonly string[],
+): boolean {
+  return folders.some((f) => belongsTo(cwd, f));
+}
+
 export function filterAgentSidecarsForWorkspace(
   sidecars: readonly AgentSidecar[],
-  folder: string | undefined,
+  folder: string | readonly string[] | undefined,
 ): AgentSidecar[] {
-  if (!folder) return [];
+  const folders = workspaceFolders(folder);
+  if (folders.length === 0) return [];
   const byId = new Map(sidecars.map((s) => [s.conversationId, s]));
   // Missing cwd is not "every workspace" (same as Claude). Bridge should set cwd
   // from workspace_roots; null-cwd roots stay invisible rather than leak cross-project.
+  // Multi-root: match any workspace folder (active-editor-only dropped other roots).
   const rooted = new Set(
-    sidecars.filter((s) => belongsTo(s.cwd, folder)).map((s) => s.conversationId),
+    sidecars.filter((s) => cwdInFolders(s.cwd, folders)).map((s) => s.conversationId),
   );
   return sidecars.filter((s) => {
     if (rooted.has(s.conversationId)) return true;
@@ -538,18 +554,18 @@ export function filterAgentSidecarsForWorkspace(
         // Parent file gone / not live. Keep in-folder cwd. Null-cwd orphans only
         // if a sibling with in-folder cwd shares the same missing parent — never
         // adopt every project's null-cwd workers into this workspace.
-        if (belongsTo(s.cwd, folder)) return true;
+        if (cwdInFolders(s.cwd, folders)) return true;
         if (!s.cwd && s.parentConversationId) {
           return sidecars.some(
             (o) =>
               o.conversationId !== s.conversationId &&
               o.parentConversationId === s.parentConversationId &&
-              belongsTo(o.cwd, folder),
+              cwdInFolders(o.cwd, folders),
           );
         }
         return false;
       }
-      if (belongsTo(parent.cwd, folder)) return true;
+      if (cwdInFolders(parent.cwd, folders)) return true;
       pid = parent.parentConversationId;
     }
     return false;

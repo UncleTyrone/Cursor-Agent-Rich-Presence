@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
+import { TOOL_HOLD_MS } from "../presence/toolHold.js";
 import { mergeClaudeLive, type ClaudeSidecarLike } from "./claudeMerge.js";
 
 const now = 1_000_000;
@@ -696,5 +697,24 @@ describe("mergeClaudeLive", () => {
     assert.ok(live);
     assert.equal(live.concurrent.length, 1);
     assert.equal(live.concurrent[0]?.sessionId, "here");
+  });
+
+  it("THE BUG: short-tool activity expires after hold so writing does not stick until Stop", () => {
+    // PostToolUse keeps Write for coalesce but refreshes updatedAt; after
+    // TOOL_HOLD_MS Discord must flip to thinking (not stale writing forever).
+    const writer = side({
+      sessionId: "writer",
+      updatedAt: now - TOOL_HOLD_MS - 100,
+      activity: {
+        tool: "Write",
+        verb: "writing",
+        target: "a.ts",
+        since: now - TOOL_HOLD_MS - 5_000,
+      },
+    });
+    const live = mergeClaudeLive([writer], folder, [], now, staleMs);
+    assert.ok(live);
+    assert.equal(live.activity?.tool, null);
+    assert.equal(live.activity?.verb, "thinking");
   });
 });

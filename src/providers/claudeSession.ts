@@ -113,10 +113,10 @@ export class ClaudeSessionProvider implements vscode.Disposable {
     if (!this.config.claudeCode.liveActivity) return;
     this.openWatcher();
 
-    const folder = this.workspacePath();
+    const folders = this.workspaceFolders();
     const now = Date.now();
     const locks = readIdeLocks();
-    const merged = mergeClaudeLive(this.readAll(), folder, locks, now, STALE_MS);
+    const merged = mergeClaudeLive(this.readAll(), folders, locks, now, STALE_MS);
     this.store.patch({ claudeLive: merged });
     this.store.flush();
   }
@@ -144,13 +144,9 @@ export class ClaudeSessionProvider implements vscode.Disposable {
     return out;
   }
 
-  private workspacePath(): string | undefined {
-    const uri = vscode.window.activeTextEditor?.document.uri;
-    if (uri) {
-      const owner = vscode.workspace.getWorkspaceFolder(uri);
-      if (owner) return owner.uri.fsPath;
-    }
-    return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  /** All multi-root folders — not only the active editor's root. */
+  private workspaceFolders(): string[] {
+    return (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
   }
 
   dispose(): void {

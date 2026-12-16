@@ -122,7 +122,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     this.openWatcher();
 
     try {
-      const folder = this.workspacePath();
+      const folders = this.workspaceFolders();
       const now = Date.now();
       const live: AgentSidecar[] = [];
       for (const sidecar of readAgentSidecars(this.dir)) {
@@ -130,7 +130,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
         live.push(sidecar);
       }
       // Keep parent-linked workers even when their cwd is null/outside the folder.
-      const lives = filterAgentSidecarsForWorkspace(live, folder);
+      const lives = filterAgentSidecarsForWorkspace(live, folders);
       const merged = mergeLiveSidecars(lives, now);
       if (!merged) {
         this.toolHold = null;
@@ -159,9 +159,9 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
    * across Cursor windows — never wipe another window's live Agent files.
    */
   private clearSidecarFiles(): void {
-    const folder = this.workspacePath();
+    const folders = this.workspaceFolders();
     // Without a folder we cannot scope safely — leave the shared dir alone.
-    if (!folder) return;
+    if (folders.length === 0) return;
 
     let names: string[];
     try {
@@ -184,7 +184,7 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     const clearIds = new Set(
       filterAgentSidecarsForWorkspace(
         entries.map((e) => e.sidecar),
-        folder,
+        folders,
       ).map((s) => s.conversationId),
     );
     for (const { full, sidecar } of entries) {
@@ -202,13 +202,9 @@ export class CursorAgentSessionProvider implements vscode.Disposable {
     }
   }
 
-  private workspacePath(): string | undefined {
-    const uri = vscode.window.activeTextEditor?.document.uri;
-    if (uri) {
-      const owner = vscode.workspace.getWorkspaceFolder(uri);
-      if (owner) return owner.uri.fsPath;
-    }
-    return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+  /** All multi-root folders — not only the active editor's root. */
+  private workspaceFolders(): string[] {
+    return (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
   }
 
   dispose(): void {

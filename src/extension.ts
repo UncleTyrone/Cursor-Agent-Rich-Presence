@@ -200,7 +200,7 @@ class Runtime implements vscode.Disposable {
           void vscode.commands.executeCommand("cursorUltimateRichPresence.setUpClaudeCode");
         } else if (choice === "Never") {
           void vscode.workspace
-            .getConfiguration("cursor-ultimate-rich-presence")
+            .getConfiguration("cursorUltimateRichPresence")
             .update("claudeCode.liveActivity", false, vscode.ConfigurationTarget.Global);
         }
       });
@@ -301,7 +301,7 @@ export function activate(context: vscode.ExtensionContext): void {
       await vscode.window.showTextDocument(document, { preview: false });
     }),
     vscode.commands.registerCommand("cursorUltimateRichPresence.toggle", async () => {
-      const settings = vscode.workspace.getConfiguration("cursor-ultimate-rich-presence");
+      const settings = vscode.workspace.getConfiguration("cursorUltimateRichPresence");
       const next = !settings.get<boolean>("enabled", true);
       await settings.update("enabled", next, vscode.ConfigurationTarget.Global);
     }),

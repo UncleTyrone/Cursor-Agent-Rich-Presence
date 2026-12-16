@@ -99,7 +99,7 @@ describe("cursor agent bridge", () => {
     assert.equal(raw.operations[0].target, null);
   });
 
-  it("does not treat afterAgentThought as thinking", () => {
+  it("sets thinking on afterAgentThought", () => {
     applyPayload({
       hook_event_name: "sessionStart",
       conversation_id: "conv4",
@@ -118,8 +118,8 @@ describe("cursor agent bridge", () => {
       cwd: "/w",
     });
     const raw = readSidecar("conv4");
-    assert.equal(raw.operations[0].tool, "Shell");
-    assert.equal(raw.operations[0].phase, "running");
+    assert.equal(raw.operations[0].verb, "thinking");
+    assert.equal(raw.operations[0].phase, "thinking");
   });
 
   it("subagentStop without id retires a worker but never :main; sanitizes ids", () => {

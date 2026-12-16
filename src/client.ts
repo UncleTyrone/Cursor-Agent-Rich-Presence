@@ -1,16 +1,16 @@
 import * as vscode from "vscode";
 import { Client } from "@xhayper/discord-rpc";
 import type { Activity } from "./presence/build.js";
+import { coalescePending, RATE_LIMIT_MS } from "./presence/coalesce.js";
 import { log } from "./log.js";
 
 export type ConnectionState = "connecting" | "connected" | "disconnected";
 
 /**
  * Coalesce SET_ACTIVITY. Discord historically ignored updates faster than
- * ~1/15s; in practice a shorter cadence still lands and keeps the card from
- * lagging a full tool behind. See SPEC.md §Rate limiting.
+ * ~1/15s; we use a shorter floor and latch high-rank activities so a brief
+ * Write is not overwritten by Editing before the flush. See SPEC.md §Rate limiting.
  */
-const RATE_LIMIT_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
 
 export class DiscordClient implements vscode.Disposable {
@@ -21,6 +21,7 @@ export class DiscordClient implements vscode.Disposable {
   private lastSentAt = 0;
   private lastSentHash: string | undefined;
   private pending: Activity | null | undefined;
+  private deferred: Activity | null | undefined;
   private flushTimer: NodeJS.Timeout | undefined;
 
   private backoffAttempt = 0;
@@ -84,7 +85,9 @@ export class DiscordClient implements vscode.Disposable {
     }
 
     if (this.state !== "connected") {
-      this.pending = activity;
+      const merged = coalescePending({ pending: this.pending, deferred: this.deferred }, activity);
+      this.pending = merged.pending;
+      this.deferred = merged.deferred;
       return;
     }
 
@@ -94,18 +97,28 @@ export class DiscordClient implements vscode.Disposable {
       return;
     }
 
-    // Hold it. A newer call replaces the pending payload; exactly one timer
-    // ever exists, and the clear path shares it so it can't race ahead.
-    this.pending = activity;
+    const merged = coalescePending({ pending: this.pending, deferred: this.deferred }, activity);
+    this.pending = merged.pending;
+    this.deferred = merged.deferred;
+
     if (!this.flushTimer) {
-      this.flushTimer = setTimeout(() => {
-        this.flushTimer = undefined;
-        if (this.pending === undefined) return;
-        const next = this.pending;
-        this.pending = undefined;
-        void this.send(next);
-      }, RATE_LIMIT_MS - elapsed);
+      this.flushTimer = setTimeout(() => this.flushPending(), RATE_LIMIT_MS - elapsed);
     }
+  }
+
+  private flushPending(): void {
+    this.flushTimer = undefined;
+    if (this.pending === undefined) return;
+    const next = this.pending;
+    this.pending = undefined;
+    void this.send(next).then(() => {
+      if (this.disposed) return;
+      // After a high-rank latch flushes, push the quieter follow-up if any.
+      if (this.deferred === undefined) return;
+      const follow = this.deferred;
+      this.deferred = undefined;
+      this.setActivity(follow);
+    });
   }
 
   private async send(activity: Activity | null): Promise<void> {
@@ -189,6 +202,7 @@ export class DiscordClient implements vscode.Disposable {
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.flushTimer = undefined;
     this.pending = undefined;
+    this.deferred = undefined;
     await this.send(null);
   }
 
@@ -197,6 +211,7 @@ export class DiscordClient implements vscode.Disposable {
     this.clearTimers();
     this.teardownSocket();
     this.pending = undefined;
+    this.deferred = undefined;
     this.lastSentHash = undefined;
     this.setState("disconnected");
   }

@@ -35,14 +35,15 @@ describe("activity lifecycle", () => {
     );
   });
 
-  it("holds the last tool through PostToolUse by omitting the field", () => {
+  it("switches to thinking when a tool finishes", () => {
     const out = fromHook({ ...base, hook_event_name: "PostToolUse", tool_name: "Edit" });
-    assert.ok(!("activity" in out), "PostToolUse must not write activity at all");
+    assert.equal(out.activity.tool, null);
+    assert.equal(out.activity.verb, "thinking");
   });
 
-  it("does not blank the activity when a tool fails either", () => {
+  it("switches to thinking when a tool fails either", () => {
     const out = fromHook({ ...base, hook_event_name: "PostToolUseFailure", tool_name: "Bash" });
-    assert.ok(!("activity" in out));
+    assert.equal(out.activity.verb, "thinking");
   });
 
   it("clears activity when the turn ends so Discord can return to editing", () => {

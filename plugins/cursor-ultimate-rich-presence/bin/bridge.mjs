@@ -140,18 +140,16 @@ function fromHook(payload) {
     return { ...base, startedAt: Date.now(), model: str(payload.model), activity: null };
   }
 
-  // A finished tool is not a finished turn. Another tool is usually seconds
-  // away, and blanking the activity here is what left the card reading a bare
-  // "Claude Code" for most of its life. Omitting the field holds the last tool;
-  // `merge` treats undefined as "nothing to say".
+  // Tool finished → mid-turn thinking / responding. Discord coalesce latches
+  // the prior Write so short tools still hit the card. Stop clears for idle.
   if (event === "PostToolUse" || event === "PostToolUseFailure") {
-    return base;
+    return {
+      ...base,
+      activity: { tool: null, verb: "thinking", target: null, since: Date.now() },
+    };
   }
 
-  // Turn ended → waiting for the user. Clear activity so Discord falls back to
-  // editing / Cursor Agent instead of pinning "Claude Code — thinking" for the
-  // whole IDE_STALE window. Mid-turn gaps still hold the last tool via
-  // PostToolUse omitting activity.
+  // Turn ended → waiting for the user. Clear so presence can fall to editing.
   if (event === "Stop") {
     return { ...base, activity: null };
   }

@@ -150,13 +150,22 @@ describe("select priority", () => {
 });
 
 describe("busy switching between Claude and Cursor Agent", () => {
-  it("ignores Claude Stop/idle thinking so Cursor Agent can take the card", () => {
+  it("treats Claude mid-turn thinking as busy", () => {
     const s = snapshot({
       editor: editor(),
-      lastInputAt: now,
       claudeLive: live({
         activity: { tool: null, verb: "thinking", target: null },
       }),
+    });
+    assert.equal(isClaudeBusy(s), true);
+    assert.equal(select(s, config), "claudeCode");
+  });
+
+  it("ignores Claude null activity (Stop cleared) so Cursor Agent can take the card", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+      claudeLive: live({ activity: null }),
       cursorAgentLive: agentLive({
         operations: [
           agentOp({
@@ -173,7 +182,7 @@ describe("busy switching between Claude and Cursor Agent", () => {
     assert.equal(select(s, config), "cursorAi");
   });
 
-  it("ignores Claude null activity (Stop cleared) and returns to editing when Cursor is idle", () => {
+  it("returns to editing when Claude Stop cleared and Cursor is idle", () => {
     const s = snapshot({
       editor: editor(),
       lastInputAt: now,

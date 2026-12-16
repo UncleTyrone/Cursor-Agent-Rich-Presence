@@ -46,11 +46,20 @@ describe("claude code payload", () => {
     assert.equal(build(s, config)!.startTimestamp, now - 90 * 60_000);
   });
 
-  it("returns to editing when Claude is between turns (no tool)", () => {
+  it("shows Claude thinking mid-turn when activity is thinking", () => {
     const s = snapshot({
       editor: editor(),
       lastInputAt: now,
       claudeLive: live({ activity: { tool: null, verb: "thinking", target: null } }),
+    });
+    assert.equal(build(s, config)!.details, "Claude Code — thinking");
+  });
+
+  it("returns to editing when Claude Stop cleared activity", () => {
+    const s = snapshot({
+      editor: editor(),
+      lastInputAt: now,
+      claudeLive: live({ activity: null }),
     });
     assert.equal(build(s, config)!.details, "Editing build.ts");
   });

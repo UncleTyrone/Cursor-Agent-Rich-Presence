@@ -4,14 +4,14 @@
  */
 
 import type { Activity } from "../presence/build.js";
-
-const RATE_LIMIT_MS = 5_000;
+import { coalescePending, RATE_LIMIT_MS } from "../presence/coalesce.js";
 
 export class MockDiscord {
   readonly sent: Array<{ at: number; activity: Activity | null }> = [];
   private lastSentAt = 0;
   private lastSentHash: string | undefined;
   private pending: Activity | null | undefined;
+  private deferred: Activity | null | undefined;
   private flushAt: number | undefined;
 
   constructor(private nowFn: () => number = () => Date.now()) {}
@@ -31,7 +31,9 @@ export class MockDiscord {
       return;
     }
 
-    this.pending = activity;
+    const merged = coalescePending({ pending: this.pending, deferred: this.deferred }, activity);
+    this.pending = merged.pending;
+    this.deferred = merged.deferred;
     if (this.flushAt === undefined) this.flushAt = this.lastSentAt + RATE_LIMIT_MS;
   }
 
@@ -42,6 +44,11 @@ export class MockDiscord {
       this.pending = undefined;
       this.flushAt = undefined;
       this.commit(next, now);
+      if (this.deferred !== undefined) {
+        const follow = this.deferred;
+        this.deferred = undefined;
+        this.setActivity(follow);
+      }
     }
   }
 

@@ -25,9 +25,12 @@ export function isClaudeBusy(snapshot: Snapshot): boolean {
   if (live) {
     const activity = live.activity;
     if (!activity) return false;
-    // Between turns: tool null + thinking means waiting for the user.
-    if (activity.tool == null) return false;
-    return true;
+    // Real tool in flight (or held until PostToolUse flips to thinking).
+    if (activity.tool != null) return true;
+    // Mid-turn thinking / responding after a tool — still Claude's turn.
+    // Stop clears activity to null so between-turn idle does not stick here.
+    if (activity.verb === "thinking" || activity.verb === "responding") return true;
+    return false;
   }
   return snapshot.claudeCode.sessions > 0;
 }

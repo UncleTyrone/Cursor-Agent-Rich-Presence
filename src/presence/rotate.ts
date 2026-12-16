@@ -69,7 +69,7 @@ export function operationPriority(op: Rotatable): number {
 export function focusOperation<T extends Rotatable>(
   operations: readonly T[],
   now: number,
-  intervalMs: number = 5_000,
+    intervalMs: number = 3_000,
 ): T | null {
   if (operations.length === 0) return null;
   if (operations.length === 1) return operations[0]!;

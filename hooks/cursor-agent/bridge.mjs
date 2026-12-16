@@ -187,16 +187,13 @@ function applyPayloadLocked(payload, conversationId, event) {
     return write(conversationId, { ...base, startedAt: now, operations: [] });
   }
 
-  // Thought finished. If no tool is running, show mid-turn thinking until
-  // preToolUse — otherwise Discord stays on Editing in that gap.
-  if (event === "afterAgentThought") {
-    const hasRunning = base.operations.some(
-      (o) => o.phase === "running" && o.category !== "tab" && o.category !== "thinking",
-    );
-    if (hasRunning) return write(conversationId, base);
-    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+  // Thought / response text — show thinking|responding. Coalesce latch keeps a
+  // prior Write on Discord until that payload has flushed.
+  if (event === "afterAgentThought" || event === "afterAgentResponse") {
+    const verb = event === "afterAgentResponse" ? "responding" : "thinking";
+    const op = midTurnThinking(`${conversationId}:main`, null, model, now, verb);
     const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
-    return write(conversationId, { ...base, operations: upsert(ops, thinking) });
+    return write(conversationId, { ...base, operations: upsert(ops, op) });
   }
 
   if (event === "stop") {
@@ -270,21 +267,27 @@ function applyPayloadLocked(payload, conversationId, event) {
     event === "afterMCPExecution" ||
     event === "afterFileEdit"
   ) {
-    // Hold the finished tool so Discord's coalesce can show short Writes.
-    // afterAgentThought covers mid-turn thinking when nothing is held.
-    return write(conversationId, base);
+    // Tool finished → mid-turn thinking. Coalesce latch still delivers the Write.
+    const sub = subagentOpId(conversationId, payload);
+    if (sub) {
+      const thinking = midTurnThinking(sub, `${conversationId}:main`, model, now);
+      return write(conversationId, { ...base, operations: upsert(base.operations, thinking) });
+    }
+    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return write(conversationId, { ...base, operations: upsert(ops, thinking) });
   }
 
   return write(conversationId, base);
 }
 
-function midTurnThinking(id, parentId, model, now) {
+function midTurnThinking(id, parentId, model, now, verb = "thinking") {
   return {
     id,
     parentId,
     kind: parentId ? "subagent" : "main",
     tool: null,
-    verb: "thinking",
+    verb,
     target: null,
     phase: "thinking",
     since: now,

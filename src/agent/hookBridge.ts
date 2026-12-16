@@ -88,16 +88,13 @@ export function applyHookEvent(
     return { ...base, startedAt: now, operations: [], model };
   }
 
-  // Thought finished. If no tool is running yet, surface mid-turn thinking so
-  // Discord is not stuck on Editing in the gap before the first preToolUse.
-  if (event === "afterAgentThought") {
-    const hasRunning = base.operations.some(
-      (o) => o.phase === "running" && o.category !== "tab" && o.category !== "thinking",
-    );
-    if (hasRunning) return base;
-    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+  // Thought / response text — show thinking|responding on :main. Coalesce
+  // latch keeps a prior Write visible until Discord has flushed it.
+  if (event === "afterAgentThought" || event === "afterAgentResponse") {
+    const verb = event === "afterAgentResponse" ? "responding" : "thinking";
+    const op = midTurnThinking(`${conversationId}:main`, null, model, now, verb);
     const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
-    return { ...base, operations: upsertOp(ops, thinking) };
+    return { ...base, operations: upsertOp(ops, op) };
   }
 
   if (event === "stop") {
@@ -139,10 +136,18 @@ export function applyHookEvent(
     event === "afterMCPExecution" ||
     event === "afterFileEdit"
   ) {
-    // Hold the finished tool. Flipping to thinking here meant short Writes were
-    // gone before Discord's ~5s coalesce could show them — card stuck on Editing.
-    // Mid-turn thinking still comes from afterAgentThought when no tool is held.
-    return base;
+    // Tool finished → mid-turn thinking. Discord coalesce latches the prior
+    // Write/Shell so short tools still reach the card before this lands.
+    const sub = subagentOpId(conversationId, payload);
+    if (sub) {
+      return {
+        ...base,
+        operations: upsertOp(base.operations, midTurnThinking(sub, `${conversationId}:main`, model, now)),
+      };
+    }
+    const thinking = midTurnThinking(`${conversationId}:main`, null, model, now);
+    const ops = base.operations.filter((o) => o.kind === "subagent" || o.category === "tab");
+    return { ...base, operations: upsertOp(ops, thinking) };
   }
 
   if (event === "postToolUseFailure") {
@@ -319,13 +324,14 @@ function midTurnThinking(
   parentId: string | null,
   model: string | null,
   now: number,
+  verb: string = "thinking",
 ): AgentOperation {
   return {
     id,
     parentId,
     kind: parentId ? "subagent" : "main",
     tool: null,
-    verb: "thinking",
+    verb,
     target: null,
     phase: "thinking",
     since: now,

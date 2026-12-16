@@ -31,7 +31,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations[0]!.target, "npm run");
   });
 
-  it("holds the tool through postToolUse so short Writes can hit Discord", () => {
+  it("flips to thinking on postToolUse for mid-turn gaps", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -48,9 +48,17 @@ describe("applyHookEvent", () => {
       1,
     );
     assert.ok(held && held !== "delete");
-    assert.equal(held.operations[0]!.tool, "Write");
-    assert.equal(held.operations[0]!.phase, "running");
-    assert.equal(held.operations[0]!.target, "a.ts");
+    assert.equal(held.operations[0]!.phase, "thinking");
+    assert.equal(held.operations[0]!.verb, "thinking");
+  });
+
+  it("marks responding on afterAgentResponse", () => {
+    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1, 1);
+    assert.ok(state && state !== "delete");
+    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentResponse" }, 2, 1);
+    assert.ok(state && state !== "delete");
+    assert.equal(state.operations[0]!.verb, "responding");
+    assert.equal(state.operations[0]!.phase, "thinking");
   });
 
   it("clears ops on stop so Discord does not show thinking between turns", () => {
@@ -285,7 +293,7 @@ describe("applyHookEvent", () => {
     assert.equal(state.operations.length, 0);
   });
 
-  it("does not wipe a running tool on afterAgentThought", () => {
+  it("sets thinking on afterAgentThought even over a held tool", () => {
     let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
     assert.ok(state && state !== "delete");
     state = applyHookEvent(
@@ -301,17 +309,8 @@ describe("applyHookEvent", () => {
     assert.ok(state && state !== "delete");
     state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 3);
     assert.ok(state && state !== "delete");
-    assert.equal(state.operations[0]!.tool, "Shell");
-    assert.equal(state.operations[0]!.phase, "running");
-  });
-
-  it("sets mid-turn thinking on afterAgentThought when no tool is running", () => {
-    let state = applyHookEvent(null, { ...base, hook_event_name: "sessionStart" }, 1);
-    assert.ok(state && state !== "delete");
-    state = applyHookEvent(state, { ...base, hook_event_name: "afterAgentThought" }, 2);
-    assert.ok(state && state !== "delete");
-    assert.equal(state.operations[0]!.phase, "thinking");
     assert.equal(state.operations[0]!.verb, "thinking");
+    assert.equal(state.operations[0]!.phase, "thinking");
   });
 
   it("postToolUseFailure without usable subagent_id clears :main only", () => {

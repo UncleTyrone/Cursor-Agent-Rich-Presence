@@ -2,12 +2,12 @@
 
 Discord Rich Presence for [Cursor](https://cursor.com) — editing, **Cursor Agent** (official hooks), and **Claude Code** live activity.
 
-Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord). Extension id / settings namespace: `cursor-ultimate-rich-presence` / `cursorUltimateRichPresence.*`.
+Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord). Extension id: `UncleTyrone.ultimate-rich-presence`. Settings: `cursorUltimateRichPresence.*`.
 
 ## Install (after publish)
 
 ```bash
-cursor --install-extension UncleTyrone.cursor-ultimate-rich-presence
+cursor --install-extension UncleTyrone.ultimate-rich-presence
 ```
 
 Or install a local VSIX: `npm run package` then **Install from VSIX**.
@@ -56,7 +56,7 @@ npm install
 npm run test:all          # typecheck + unit + scenarios (no Cursor install)
 npm run sim -- --scenario cursor-agent-parallel
 npm run typecheck
-npm run package           # → cursor-ultimate-rich-presence-<version>.vsix
+npm run package           # → ultimate-rich-presence-<version>.vsix
 ```
 
 Docs: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [COVERAGE.md](docs/COVERAGE.md) · [LIMITATIONS.md](docs/LIMITATIONS.md) · [QA.md](docs/QA.md) · [PUBLISHING.md](docs/PUBLISHING.md) · [COMMIT_SLICING.md](docs/COMMIT_SLICING.md)

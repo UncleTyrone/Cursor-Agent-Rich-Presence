@@ -58,7 +58,7 @@ describe("focusOperation", () => {
     assert.equal(focusOperation([a, b], 5_000, 5_000)?.id, "b");
   });
 
-  it("sleep Bash has full shell priority (not demoted under Grep)", () => {
+  it("Grep/Write/real Shell outpace sleep; sleep still shows when alone", () => {
     const sleep = {
       id: "sleep",
       since: 200,
@@ -66,6 +66,14 @@ describe("focusOperation", () => {
       tool: "Bash",
       verb: "running a command",
       target: "sleep",
+    };
+    const cursorSleep = {
+      id: "cursor-sleep",
+      since: 201,
+      category: "shell" as const,
+      tool: "Shell",
+      verb: "running a command",
+      target: "start-sleep",
     };
     const grep = {
       id: "grep",
@@ -75,9 +83,21 @@ describe("focusOperation", () => {
       verb: "searching",
       target: "tmp-claude-presence-live",
     };
-    assert.equal(operationPriority(sleep), 40);
-    assert.ok(operationPriority(sleep) > operationPriority(grep));
-    assert.equal(focusOperation([sleep, grep], 0, 5_000)?.id, "sleep");
+    const npm = {
+      id: "npm",
+      since: 50,
+      category: "shell" as const,
+      tool: "Shell",
+      verb: "running a command",
+      target: "npm test",
+    };
+    assert.equal(operationPriority(sleep), 8);
+    assert.equal(operationPriority(cursorSleep), 8);
+    assert.ok(operationPriority(grep) > operationPriority(sleep));
+    assert.ok(operationPriority(npm) > operationPriority(sleep));
+    assert.equal(focusOperation([sleep, grep], 0, 5_000)?.id, "grep");
+    assert.equal(focusOperation([cursorSleep, npm], 0, 5_000)?.id, "npm");
+    assert.equal(focusOperation([sleep], 0, 5_000)?.id, "sleep");
   });
 
   it("THE BUG: does not rotate sleep→sleep when a file edit is also live", () => {

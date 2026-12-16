@@ -23,6 +23,21 @@ export interface Rotatable {
   readonly target?: string | null;
 }
 
+/**
+ * `sleep` / `Start-Sleep` targets (Claude Bash + Cursor Shell). Still shown when
+ * nothing better is live — never filtered out — but lose to Grep/Write/real shells.
+ */
+function isPaceSleepOp(op: Rotatable): boolean {
+  const target = (op.target ?? "").trim().toLowerCase();
+  if (!target) return false;
+  return (
+    target === "sleep" ||
+    target.startsWith("sleep ") ||
+    target === "start-sleep" ||
+    target.startsWith("start-sleep ")
+  );
+}
+
 /** Higher = more worth showing on the Discord card. */
 export function operationPriority(op: Rotatable): number {
   const tool = (op.tool ?? "").toLowerCase();
@@ -35,8 +50,10 @@ export function operationPriority(op: Rotatable): number {
   ) {
     return 50;
   }
-  // Shell/Bash (including sleep) equal priority — do not demote sleep; real
-  // commands can begin with sleep and must show like any other command.
+  // Demote pace sleep only in rotation — still a live op, just not preferred.
+  if ((tool === "shell" || tool === "bash" || op.category === "shell") && isPaceSleepOp(op)) {
+    return 8;
+  }
   if (tool === "shell" || tool === "bash") return 40;
   if (tool.startsWith("mcp:") || tool.startsWith("mcp")) return 40;
 

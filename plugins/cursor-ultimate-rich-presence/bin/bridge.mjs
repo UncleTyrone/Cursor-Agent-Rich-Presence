@@ -140,8 +140,9 @@ function fromHook(payload) {
     return { ...base, startedAt: Date.now(), model: str(payload.model), activity: null };
   }
 
-  // Tool finished → mid-turn thinking / responding. Discord coalesce latches
-  // the prior Write so short tools still hit the card. Stop clears for idle.
+  // Tool finished → mid-turn thinking. Claude has no afterAgentResponse hook;
+  // Stop is the only turn-end signal, so we never emit "responding" here.
+  // Discord coalesce latches the prior Write so short tools still hit the card.
   if (event === "PostToolUse" || event === "PostToolUseFailure") {
     return {
       ...base,
@@ -150,6 +151,7 @@ function fromHook(payload) {
   }
 
   // Turn ended → waiting for the user. Clear so presence can fall to editing.
+  // (Cursor maps afterAgentResponse → responding; Claude Stop → idle null.)
   if (event === "Stop") {
     return { ...base, activity: null };
   }
@@ -210,11 +212,24 @@ function fromStatusLine(payload) {
  * contains prompts, command lines and file contents, none of which belong
  * anywhere near a chat server.
  */
+function displayFileTarget(value) {
+  if (!value) return null;
+  if (SECRETISH.test(value)) return null;
+  const name = basename(value);
+  if (!name) return null;
+  if (/^image-[0-9a-f]{8}-[0-9a-f-]+\.(png|jpe?g|gif|webp)$/i.test(name)) return "an image";
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(name)) {
+    return "a file";
+  }
+  if (/\.tmp$/i.test(name) || name.endsWith(".json.lock")) return null;
+  return name;
+}
+
 function targetOf(toolInput, tool) {
   if (!toolInput || typeof toolInput !== "object") return null;
 
   const path = str(toolInput.file_path) ?? str(toolInput.notebook_path);
-  if (path) return redactIfSecret(basename(path));
+  if (path) return displayFileTarget(path);
 
   if (tool === "Bash" || tool === "Shell") return bashTarget(str(toolInput.command));
 
@@ -222,7 +237,7 @@ function targetOf(toolInput, tool) {
   // is the user's own text and can trivially contain a secret being hunted.
   if (tool === "Grep" || tool === "Glob") {
     const scope = str(toolInput.path);
-    return scope ? redactIfSecret(basename(scope)) : null;
+    return scope ? displayFileTarget(scope) : null;
   }
 
   // The subagent's type is one of a fixed set of names; its prompt is not.

@@ -61,15 +61,15 @@ describe("THE BUG: setActivity rejection must not wipe presence", () => {
     );
   });
 
-  it("retries without images after a rejected asset URL", () => {
+  it("THE BUG: never strips images after SET_ACTIVITY reject (keeps language badge)", () => {
     assert.match(clientSrc, /setActivityOrFallback/);
-    assert.match(clientSrc, /retrying without images/);
-    assert.match(clientSrc, /stripActivityImages/);
-  });
-
-  it("pads short image text before stripping images", () => {
     assert.match(clientSrc, /padShortImageTexts/);
-    assert.match(clientSrc, /retried with padded image text/);
-    assert.match(clientSrc, /retried with safe image text/);
+    assert.match(clientSrc, /Do not stripActivityImages/);
+    const fallback = clientSrc.slice(clientSrc.indexOf("private async setActivityOrFallback("));
+    assert.doesNotMatch(
+      fallback,
+      /stripActivityImages\(/,
+      "stripping images leaves Discord on the app icon with no small badge",
+    );
   });
 });

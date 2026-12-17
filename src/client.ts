@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { Client } from "@xhayper/discord-rpc";
 import type { Activity } from "./presence/build.js";
-import { padShortImageTexts, stripActivityImages } from "./presence/activityImages.js";
+import { padShortImageTexts } from "./presence/activityImages.js";
 import { coalescePending, RATE_LIMIT_MS } from "./presence/coalesce.js";
 import { log } from "./log.js";
 
@@ -263,63 +263,56 @@ export class DiscordClient implements vscode.Disposable {
   }
 
   /**
-   * Discord rejects 1-char small_text/large_text and sometimes rejects asset
-   * URLs. Prefer fixing hover text (keeps the language badge) before stripping
-   * images — stripping was wiping the badge entirely on "C" / short labels.
+   * Discord rejects short/invalid small_text. Retry with safe hover text only.
+   *
+   * NEVER strip images: retrying without small/large left Discord on the app
+   * icon with no language badge ("CDN images randomly missing"). Prefer keeping
+   * the previous card (throw → send() clears lastSentHash) over a badgeless one.
    */
   private async setActivityOrFallback(
     client: Client,
     activity: Activity,
   ): Promise<void> {
-    try {
-      await client.user?.setActivity(activity as never);
-      log.debug(`presence set: ${activity.details ?? ""} / ${activity.state ?? ""}`);
-      return;
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      log.warn(
-        `presence set failed (${msg}); small_text=${JSON.stringify(activity.smallImageText)} large_text=${JSON.stringify(activity.largeImageText)}`,
-      );
-      const padded = padShortImageTexts(activity);
-      if (activityHash(padded) !== activityHash(activity)) {
-        try {
-          await client.user?.setActivity(padded as never);
-          this.lastSentHash = activityHash(padded);
-          log.warn(`retried with padded image text`);
-          return;
-        } catch {
-          // fall through
-        }
-      }
-      // Last chance before wiping the badge: force a known-safe hover label.
-      const safeText: Activity = {
-        ...activity,
-        smallImageText: activity.smallImageKey ? "Lang" : activity.smallImageText,
-        largeImageText: activity.largeImageKey
-          ? activity.largeImageText && activity.largeImageText.trim().length >= 2
-            ? activity.largeImageText
-            : "Cursor"
+    const attempts: Activity[] = [activity];
+    const padded = padShortImageTexts(activity);
+    if (activityHash(padded) !== activityHash(activity)) attempts.push(padded);
+    const safeText: Activity = {
+      ...activity,
+      smallImageText: activity.smallImageKey ? "Lang" : activity.smallImageText,
+      largeImageText:
+        activity.largeImageKey &&
+        (!activity.largeImageText || activity.largeImageText.trim().length < 2)
+          ? "Cursor"
           : activity.largeImageText,
-      };
-      if (activityHash(safeText) !== activityHash(activity)) {
-        try {
-          await client.user?.setActivity(safeText as never);
-          this.lastSentHash = activityHash(safeText);
-          log.warn(`retried with safe image text`);
-          return;
-        } catch {
-          // fall through to strip images
-        }
-      }
-      const stripped = stripActivityImages(activity);
-      if (activityHash(stripped) === activityHash(activity)) throw error;
-      log.warn(`retrying without images`);
-      await client.user?.setActivity(stripped as never);
-      this.lastSentHash = activityHash(stripped);
-      log.debug(
-        `presence set without images: ${stripped.details ?? ""} / ${stripped.state ?? ""}`,
-      );
+    };
+    if (activityHash(safeText) !== activityHash(attempts[attempts.length - 1]!)) {
+      attempts.push(safeText);
     }
+
+    let lastError: unknown;
+    for (let i = 0; i < attempts.length; i++) {
+      const next = attempts[i]!;
+      try {
+        await client.user?.setActivity(next as never);
+        this.lastSentHash = activityHash(next);
+        log.info(
+          `presence set: ${next.details ?? ""} / ${next.state ?? ""}` +
+            ` small=${next.smallImageKey ? "yes" : "no"}` +
+            (i > 0 ? ` (retry ${i})` : ""),
+        );
+        return;
+      } catch (error) {
+        lastError = error;
+        const msg = error instanceof Error ? error.message : String(error);
+        log.warn(
+          `presence set failed (${msg}); small_text=${JSON.stringify(next.smallImageText)} small_key=${next.smallImageKey ? "set" : "none"}`,
+        );
+      }
+    }
+    // Do not stripActivityImages — that produced cube-with-no-badge.
+    throw lastError instanceof Error
+      ? lastError
+      : new Error(String(lastError ?? "setActivity failed"));
   }
 
   private handleDrop(reason: string): void {

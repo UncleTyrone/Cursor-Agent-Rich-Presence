@@ -1,9 +1,8 @@
 import type { Activity } from "./build.js";
 
 /**
- * Drop external image fields so a rejected asset URL cannot blank the card.
- * Discord sometimes rejects SET_ACTIVITY when small/large image proxy fails;
- * retrying without images keeps the writing/thinking lines on the profile.
+ * Drop external image fields. Kept for tests / emergency use — the live client
+ * must NOT call this on SET_ACTIVITY failure (it leaves a cube with no badge).
  */
 export function stripActivityImages(activity: Activity): Activity {
   const {

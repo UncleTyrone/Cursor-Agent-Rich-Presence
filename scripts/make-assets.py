@@ -205,8 +205,8 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
     """
     cube = extract_cursor_cube(source)
     img = plate(CURSOR_BLACK)
-    # ~52% leaves a clear corner band for the Agent sparkles.
-    width = int(N * 0.52)
+    # Centered ~68% mark; hexagon corners leave room for sparkles.
+    width = int(N * 0.68)
     height = int(cube.height * width / cube.width)
     img.alpha_composite(
         cube.resize((width, height), Image.LANCZOS),
@@ -225,9 +225,9 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
                 fill=(255, 255, 255, 255),
             )
 
-        # Bottom-right corner; radii sized to sit outside the centered cube.
-        sparkle(448 * S, 448 * S, 28 * S, 7 * S)
-        sparkle(405 * S, 470 * S, 14 * S, 4 * S)
+        # Bottom-right; large enough to read at badge size, clear of the cube body.
+        sparkle(458 * S, 452 * S, 52 * S, 13 * S)
+        sparkle(415 * S, 478 * S, 24 * S, 6 * S)
     save(img, name)
 
 

@@ -225,9 +225,9 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
                 fill=(255, 255, 255, 255),
             )
 
-        # Bottom-right; large enough to read at badge size, clear of the cube body.
-        sparkle(458 * S, 452 * S, 52 * S, 13 * S)
-        sparkle(415 * S, 478 * S, 24 * S, 6 * S)
+        # Tuck against the cube's lower-right face (out and up from the corner).
+        sparkle(378 * S, 368 * S, 52 * S, 13 * S)
+        sparkle(338 * S, 398 * S, 24 * S, 6 * S)
     save(img, name)
 
 

@@ -31,7 +31,18 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "assets")
-CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+CHROME = next(
+    (
+        path
+        for path in (
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        )
+        if os.path.exists(path)
+    ),
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+)
 FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 
 # Supersampling factor. Rounded corners and the sparkle's points alias badly at
@@ -171,18 +182,10 @@ def write_file_icon() -> None:
     save(img, "file")
 
 
-def write_cursor(source: Image.Image) -> None:
-    save(source.resize((N, N), Image.LANCZOS), "cursor")
-
-
-def write_cursor_ai(source: Image.Image) -> None:
-    """The Cursor mark plus a sparkle, so the badge reads as "Cursor, doing
-    something" rather than as a second copy of the large image next to it."""
+def extract_cursor_cube(source: Image.Image) -> Image.Image:
+    """Lift the cube mark off Cursor's own plate (drop their border stroke)."""
     scaled = source.resize((N, N), Image.LANCZOS)
     pixels = scaled.load()
-
-    # Lift the cube off Cursor's own plate rather than shrinking the whole icon,
-    # which would leave its border stroke floating inside ours.
     cube = Image.new("RGBA", (N, N), (0, 0, 0, 0))
     target = cube.load()
     for y in range(N):
@@ -190,30 +193,48 @@ def write_cursor_ai(source: Image.Image) -> None:
             r, g, b, _ = pixels[x, y]
             if 0.2126 * r + 0.7152 * g + 0.0722 * b > 150:
                 target[x, y] = (235, 235, 235, 255)
-    cube = cube.crop(cube.getbbox())
+    return cube.crop(cube.getbbox())
 
+
+def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> None:
+    """Same dark plate + cube layout for large image and Agent badge.
+
+    `cursor` and `cursor-ai` must share this composition so Discord does not
+    flip between two different Cursor marks — only the sparkles differ.
+    """
+    cube = extract_cursor_cube(source)
     img = plate(CURSOR_BLACK)
     width = int(N * 0.60)
     img.alpha_composite(
         cube.resize((width, int(cube.height * width / cube.width)), Image.LANCZOS),
         (int(N * 0.13), int(N * 0.11)),
     )
+    if sparkles:
+        draw = ImageDraw.Draw(img)
 
-    draw = ImageDraw.Draw(img)
+        def sparkle(cx, cy, radius, waist):
+            draw.polygon(
+                [
+                    (cx, cy - radius), (cx + waist, cy - waist), (cx + radius, cy),
+                    (cx + waist, cy + waist), (cx, cy + radius), (cx - waist, cy + waist),
+                    (cx - radius, cy), (cx - waist, cy - waist),
+                ],
+                fill=(255, 255, 255, 255),
+            )
 
-    def sparkle(cx, cy, radius, waist):
-        draw.polygon(
-            [
-                (cx, cy - radius), (cx + waist, cy - waist), (cx + radius, cy),
-                (cx + waist, cy + waist), (cx, cy + radius), (cx - waist, cy + waist),
-                (cx - radius, cy), (cx - waist, cy - waist),
-            ],
-            fill=(255, 255, 255, 255),
-        )
+        sparkle(398 * S, 392 * S, 84 * S, 21 * S)
+        sparkle(312 * S, 442 * S, 38 * S, 10 * S)
+    save(img, name)
 
-    sparkle(398 * S, 392 * S, 84 * S, 21 * S)
-    sparkle(312 * S, 442 * S, 38 * S, 10 * S)
-    save(img, "cursor-ai")
+
+def write_cursor(source: Image.Image) -> None:
+    """App large-image: same plate as the Agent badge, no sparkles."""
+    write_cursor_plate(source, sparkles=False, name="cursor")
+
+
+def write_cursor_ai(source: Image.Image) -> None:
+    """Agent badge: identical plate + cube, with sparkles for "AI driving"."""
+    write_cursor_plate(source, sparkles=True, name="cursor-ai")
 
 
 def write_claude(work: str) -> None:

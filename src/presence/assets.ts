@@ -169,16 +169,17 @@ export function appAsset(): Asset {
 }
 
 /**
- * The badge says who is driving. Claude gets its own mark. Cursor Agent does
- * not — a second Cursor asset (`cursor-ai`) next to the large `cursor` mark
- * made Discord flip between two different logos. Fall through to the language
- * icon (or omit) instead; line 1 already says "Cursor Agent".
+ * The badge says who is driving. Outside an AI session there is nobody to name,
+ * so the slot goes back to the language icon rather than repeating the large
+ * image's own Cursor mark. `cursor` and `cursor-ai` share one plate/cube; only
+ * the Agent badge adds sparkles.
  */
 export function badgeForKind(kind: "claudeCode" | "cursorAi" | "editing" | "idle"): Asset | null {
   switch (kind) {
     case "claudeCode":
       return { key: url("claude"), text: "Claude Code" };
     case "cursorAi":
+      return { key: url("cursor-ai"), text: "Cursor AI" };
     case "editing":
     case "idle":
       return null;

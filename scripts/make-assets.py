@@ -197,17 +197,20 @@ def extract_cursor_cube(source: Image.Image) -> Image.Image:
 
 
 def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> None:
-    """Same dark plate + cube layout for large image and Agent badge.
+    """Same dark plate + centered cube for large image and Agent badge.
 
-    `cursor` and `cursor-ai` must share this composition so Discord does not
-    flip between two different Cursor marks — only the sparkles differ.
+    `cursor` and `cursor-ai` share this composition — only the sparkles differ.
+    Cube is centered; sparkles sit in the bottom-right corner at a size that
+    clears the mark (old layout shoved the cube aside to make room for them).
     """
     cube = extract_cursor_cube(source)
     img = plate(CURSOR_BLACK)
-    width = int(N * 0.60)
+    # ~52% leaves a clear corner band for the Agent sparkles.
+    width = int(N * 0.52)
+    height = int(cube.height * width / cube.width)
     img.alpha_composite(
-        cube.resize((width, int(cube.height * width / cube.width)), Image.LANCZOS),
-        (int(N * 0.13), int(N * 0.11)),
+        cube.resize((width, height), Image.LANCZOS),
+        ((N - width) // 2, (N - height) // 2),
     )
     if sparkles:
         draw = ImageDraw.Draw(img)
@@ -222,8 +225,9 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
                 fill=(255, 255, 255, 255),
             )
 
-        sparkle(398 * S, 392 * S, 84 * S, 21 * S)
-        sparkle(312 * S, 442 * S, 38 * S, 10 * S)
+        # Bottom-right corner; radii sized to sit outside the centered cube.
+        sparkle(448 * S, 448 * S, 28 * S, 7 * S)
+        sparkle(405 * S, 470 * S, 14 * S, 4 * S)
     save(img, name)
 
 

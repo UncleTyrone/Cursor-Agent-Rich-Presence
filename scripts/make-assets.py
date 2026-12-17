@@ -199,19 +199,20 @@ def extract_cursor_cube(source: Image.Image) -> Image.Image:
 def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> None:
     """Same dark plate + centered cube for large image and Agent badge.
 
-    `cursor` and `cursor-ai` share this composition — only the sparkles differ.
-    Cube is centered; sparkles sit in the bottom-right corner at a size that
-    clears the mark (old layout shoved the cube aside to make room for them).
+    Full-bleed square (no pre-rounded alpha) — Discord rounds the large/small
+    image itself. A pre-rounded transparent plate made the mark look off-center
+    inside Discord's own mask. Cube is optically nudged: the arrow cutout pulls
+    visual weight left, so a pure bbox center reads as shifted.
     """
     cube = extract_cursor_cube(source)
-    img = plate(CURSOR_BLACK)
-    # Centered ~68% mark; hexagon corners leave room for sparkles.
+    # Opaque square — Discord applies the rounded clip, not us.
+    img = Image.new("RGBA", (N, N), CURSOR_BLACK)
     width = int(N * 0.68)
     height = int(cube.height * width / cube.width)
-    img.alpha_composite(
-        cube.resize((width, height), Image.LANCZOS),
-        ((N - width) // 2, (N - height) // 2),
-    )
+    # Bbox center + slight right nudge for the asymmetric cutout.
+    x = (N - width) // 2 + int(N * 0.015)
+    y = (N - height) // 2
+    img.alpha_composite(cube.resize((width, height), Image.LANCZOS), (x, y))
     if sparkles:
         draw = ImageDraw.Draw(img)
 
@@ -225,9 +226,9 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
                 fill=(255, 255, 255, 255),
             )
 
-        # Tuck against the cube's lower-right face (out and up from the corner).
-        sparkle(378 * S, 368 * S, 52 * S, 13 * S)
-        sparkle(338 * S, 398 * S, 24 * S, 6 * S)
+        # Beside the cube's lower-right face (tracks the optical nudge).
+        sparkle(378 * S + int(N * 0.015), 368 * S, 52 * S, 13 * S)
+        sparkle(338 * S + int(N * 0.015), 398 * S, 24 * S, 6 * S)
     save(img, name)
 
 

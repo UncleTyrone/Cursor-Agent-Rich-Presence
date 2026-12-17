@@ -64,9 +64,11 @@ CURSOR_BLACK = (20, 18, 11, 255)
 WHITE = (255, 255, 255, 255)
 FILE_INK = (220, 220, 220, 255)
 FILE_FOLD = (90, 90, 90, 255)
-# Same fraction as write_cursor_plate's cube — language/Claude/file marks must
-# fit inside this box so Discord badges match the Cursor logo scale.
+# Cursor cube fills this fraction of the plate (bounding box).
 MARK_FRACTION = 0.56
+# Solid language/Claude/file marks look heavier than the sparse cube at the
+# same bbox — keep them optically smaller so Explorer/Discord badges balance.
+LANGUAGE_MARK_FRACTION = 0.45
 
 DEVICON = "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/{n}/{n}-original.svg"
 CURSOR_ICON = "https://cursor.com/pwa/icon-512x512.png"
@@ -126,12 +128,29 @@ def save(img: Image.Image, name: str) -> None:
     img.resize((512, 512), Image.LANCZOS).save(os.path.join(ASSETS, f"{name}.png"))
 
 
-def fit_mark_on_plate(mark: Image.Image, *, fraction: float = MARK_FRACTION) -> Image.Image:
-    """Center `mark` on a Cursor-black plate, scaled to at most `fraction` of N."""
-    cropped = mark.split()[-1].getbbox()
+def fit_mark_on_plate(
+    mark: Image.Image, *, fraction: float = LANGUAGE_MARK_FRACTION
+) -> Image.Image:
+    """Center `mark` on a Cursor-black plate, scaled to `fraction` of N (Cursor cube size).
+
+    Plate-colored pixels are punched out before measuring the bbox so an
+    already-plated PNG cannot shrink the whole tile (including empty plate)
+    down to `fraction` and leave a tiny logo.
+    """
+    punched = mark.copy()
+    px = punched.load()
+    w, h = punched.size
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a < 20:
+                continue
+            if abs(r - CURSOR_BLACK[0]) + abs(g - CURSOR_BLACK[1]) + abs(b - CURSOR_BLACK[2]) <= 10:
+                px[x, y] = (0, 0, 0, 0)
+    cropped = punched.split()[-1].getbbox()
     if not cropped:
         return plate(CURSOR_BLACK)
-    content = mark.crop(cropped)
+    content = punched.crop(cropped)
     max_side = max(1, int(N * fraction))
     scale = min(max_side / content.width, max_side / content.height)
     width = max(1, int(content.width * scale))

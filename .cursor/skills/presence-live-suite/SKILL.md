@@ -2,10 +2,10 @@
 name: presence-live-suite
 description: >-
   Run the Discord Ultimate Rich Presence live test suite (every language,
-  Phase A then B then parallel Phase C at the end, Claude paste prompt).
-  Use when the user says run the test suite, run the suite, live suite,
-  presence suite, language suite, or asks for the Claude Code prompt for the
-  same test.
+  Phase A then B then parallel Phase C at the end; point Claude at its
+  presence-live-suite skill). Use when the user says run the test suite, run
+  the suite, live suite, presence suite, language suite, or asks for the
+  Claude Code equivalent.
 ---
 
 # Discord presence live suite
@@ -22,7 +22,8 @@ Use this structure — do not invent a different one:
 4. **Touch every language** so badges can be verified end-to-end.
 5. **Make it faster** when asked — language walk uses **3s (A) / 1s (B)** gaps
    instead of 5s / 2.5s (Discord coalesce floor still holds).
-6. After Cursor finishes, **give the same prompt for Claude** to paste.
+6. After Cursor starts (or finishes), tell the user to run the **Claude**
+   equivalent skill — do not paste a long hand-rolled prompt.
 7. **Every time the user reports a new issue: STOP the suite immediately.**
 
 ## Hard rules
@@ -168,87 +169,30 @@ Reply: SHELL DONE
 
 Link the three agents for the user. Expect stable **3 agents** / party.
 
-## Claude Code — same suite (paste as-is)
+## Claude Code — run the equivalent skill
 
-After starting or finishing the Cursor run, give the user this prompt to paste
-into Claude Code:
+Do **not** paste a long hand-rolled suite prompt into Claude.
+
+After starting (or finishing) the Cursor run, tell the user to run the Claude
+plugin skill instead. Point them at:
+
+`plugins/cursor-ultimate-rich-presence/skills/presence-live-suite/SKILL.md`
+
+Suggested one-liner for Claude Code (after the plugin skill is installed /
+available):
 
 ```
-You are testing Discord rich presence for the Cursor Ultimate Rich Presence Claude plugin in D:\Projects\Cursor2Discord. Discord desktop must be open — watch the card the whole time.
-
-Rules:
-- Do NOT narrate at length. Just act.
-- Between tool actions, wait with real Bash `sleep` so Discord can update.
-- Work ONLY under tmp-claude-presence-live/ (create it if needed). All Phase C files go there too.
-- Do not commit or push.
-- Use real Write / Edit / Read / Grep / Glob / Bash tools so the Claude plugin hooks fire.
-
-Phase A (~5s gaps) — after EACH step: Bash `sleep 5`
-1) Write tmp-claude-presence-live/a-write.ts with `// presence live A — write`
-2) Read that file
-3) Grep the folder for `presence live`  ← must NOT stay stuck on writing
-4) Glob `tmp-claude-presence-live/**`
-5) Bash `echo claude-presence-shell-a && ls tmp-claude-presence-live`
-6) Edit/StrReplace a-write.ts to `// presence live A — edited`
-7) Bash `sleep 5` with no other tools (thinking / idle should show)
-8) Write tmp-claude-presence-live/a-write-2.ts with `// presence live A — second`
-
-Phase B (~2.5s gaps) — after EACH step: Bash `sleep 2.5`
-1) Write tmp-claude-presence-live/b-write.ts with `// presence live B — write`
-2) Read that file
-3) Grep the folder for `presence live B`  ← critical: must flip off writing
-4) Bash `echo claude-presence-shell-b`
-5) Write tmp-claude-presence-live/b-write-2.ts with `// presence live B — second`
-
-Phase C — PARALLEL (spawn 3 Task / sub-agents in ONE turn so they overlap)
-All work under tmp-claude-presence-live/. Do not explain — just spawn and wait for all three to finish.
-
-Agent 1 (writer):
-1) Write agent1-a.ts with `// agent1 write`
-2) Bash `sleep 4`
-3) Edit it to `// agent1 write edited`
-4) Bash `sleep 6`
-5) Write agent1-b.ts with `// agent1 second`
-6) Bash `sleep 3`
-7) Read agent1-a.ts
-8) Bash `sleep 5`
-9) Edit agent1-b.ts again
-Reply: WRITER DONE
-
-Agent 2 (searcher) — start later than writer:
-1) Bash `sleep 2`
-2) Grep folder for `presence`
-3) Bash `sleep 5`
-4) Glob `tmp-claude-presence-live/**`
-5) Bash `sleep 3`
-6) Grep again for `agent1`
-7) Bash `sleep 7`
-8) Grep for `agent3` (may miss — fine)
-9) Bash `sleep 4`
-10) Read any matching file if present
-Reply: SEARCHER DONE
-
-Agent 3 (shell) — long sleeps so Discord can latch:
-1) Bash `sleep 1; echo agent3 start`
-2) Bash `sleep 8; echo agent3 long sleep 8`
-3) Write agent3.ts with `// agent3 after shell`
-4) Bash `sleep 2.5`
-5) Bash `ls tmp-claude-presence-live`
-6) Bash `sleep 6; echo agent3 mid`
-7) Edit agent3.ts to `// agent3 edited`
-8) Bash `sleep 4; echo agent3-done`
-Reply: SHELL DONE
-
-After all three finish: do nothing for ~5s, then report what Discord showed.
-
-Expect on Discord:
-- Phase A: writing → reading → searching → running a command → thinking → writing (clean ~5s latch)
-- Phase B: same verbs under ~2.5s stress; Grep must NOT stick on writing
-- Phase C: stable **3 agents** / party with rotating write / search / shell — no single-agent flap
-- After Phase C ends: back to editing / idle within ~2s — NOT leftover reading/writing stuck for several seconds
-
-Report: what Discord showed vs expected for A, B, and C (including clear-after-done).
+Run the presence-live-suite skill
 ```
+
+Or, if they need an explicit path:
+
+```
+Read and follow plugins/cursor-ultimate-rich-presence/skills/presence-live-suite/SKILL.md — run that Discord presence live suite now.
+```
+
+That skill is the Claude equivalent of this one (same A → B → parallel C rules,
+`tmp-claude-presence-live/`, Bash `sleep`, Write/Edit only).
 
 ## Stop procedure
 

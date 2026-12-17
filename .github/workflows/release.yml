@@ -53,7 +53,7 @@ jobs:
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx ovsx publish "ultimate-rich-presence-${GITHUB_REF_NAME#v}.vsix"
+        run: npx ovsx publish "agent-live-presence-${GITHUB_REF_NAME#v}.vsix"
 
       # Last, so a failed publish doesn't leave a release announcing a version
       # nobody can install. Re-running the job uploads the .vsix to the release
@@ -62,7 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          asset="ultimate-rich-presence-${GITHUB_REF_NAME#v}.vsix"
+          asset="agent-live-presence-${GITHUB_REF_NAME#v}.vsix"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$asset" --clobber
           else

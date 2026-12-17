@@ -15,7 +15,7 @@ Other presence extensions work in Cursor, but report it as "VS Code" and are bli
 two things a Cursor user actually spends the day doing: driving **Cursor Agent**, and
 running **Claude Code**.
 
-**Marketplace id:** `UncleTyrone.ultimate-rich-presence`  
+**Marketplace id:** `UncleTyrone.agent-live-presence`  
 **Settings:** `cursorUltimateRichPresence.*`
 
 ## Install
@@ -23,12 +23,12 @@ running **Claude Code**.
 Search **Cursor Ultimate Rich Presence** in Cursor's extensions panel, or:
 
 ```bash
-cursor --install-extension UncleTyrone.ultimate-rich-presence
+cursor --install-extension UncleTyrone.agent-live-presence
 ```
 
 If your build can't reach the marketplace, download the `.vsix` from
 [Releases](https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence/releases) and use
-`cursor --install-extension ultimate-rich-presence-*.vsix`, or the extensions panel's
+`cursor --install-extension agent-live-presence-*.vsix`, or the extensions panel's
 `…` → **Install from VSIX**. Local builds: `npm run package` then install the VSIX.
 
 Then reload the window. Icons use Discord Rich Presence Art Assets on the bundled
@@ -170,7 +170,7 @@ npm install
 npm run test:all          # typecheck + unit + scenarios (no Cursor install)
 npm run sim -- --scenario cursor-agent-parallel
 npm run typecheck
-npm run package           # → ultimate-rich-presence-<version>.vsix
+npm run package           # → agent-live-presence-<version>.vsix
 ```
 
 Design decisions are recorded in [SPEC.md](SPEC.md) and

@@ -1,7 +1,7 @@
 # Architecture — Cursor Ultimate Rich Presence
 
 Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
-Package id `ultimate-rich-presence`; settings namespace `cursorUltimateRichPresence.*`.
+Package id `agent-live-presence`; settings namespace `cursorUltimateRichPresence.*`.
 
 ## Data flow
 

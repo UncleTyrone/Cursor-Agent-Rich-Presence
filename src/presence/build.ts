@@ -131,8 +131,10 @@ function hasClaudeDetail(snapshot: Snapshot, config: Config): boolean {
 }
 
 /**
- * Prefer the file the Agent/Claude is touching; else the open editor language.
- * `minimal` privacy withholds language icons entirely.
+ * Language badge from the focused Agent/Claude *file* target only.
+ * Shell / sleep / thinking must not inherit the open editor's language (that
+ * made Start-Sleep show TypeScript). No file target → null → AI badge.
+ * Editing/idle still use the editor language.
  */
 function resolveBadgeLanguage(
   snapshot: Snapshot,
@@ -144,9 +146,17 @@ function resolveBadgeLanguage(
 
   if (kind === "cursorAi") {
     const focused = focusOperation(visibleOperations(snapshot, config), now);
-    const fromOp = languageIdFromFileName(focused?.target ?? null);
-    if (fromOp) return fromOp;
-  } else if (kind === "claudeCode") {
+    if (focused) {
+      // Focused Shell/sleep/grep-without-path → AI badge, ignore editor .ts.
+      return languageIdFromFileName(focused.target ?? null);
+    }
+    // Heuristic / no visible ops — editor language is the only signal.
+    const fromEditor = snapshot.editor?.languageId ?? null;
+    if (fromEditor && fromEditor !== "plaintext") return fromEditor;
+    return languageIdFromFileName(snapshot.editor?.fileName ?? null);
+  }
+
+  if (kind === "claudeCode") {
     const live = snapshot.claudeLive;
     const focused = focusOperation(
       claudeConcurrentOps(live).map((op) => ({
@@ -159,8 +169,11 @@ function resolveBadgeLanguage(
       now,
     );
     const rawTarget = focused?.target ?? live?.activity?.target ?? null;
-    const fromOp = languageIdFromFileName(rawTarget);
-    if (fromOp) return fromOp;
+    // Any focused/primary activity: file → language, Bash sleep → AI badge.
+    if (focused || live?.activity) {
+      return languageIdFromFileName(rawTarget);
+    }
+    return null;
   }
 
   const fromEditor = snapshot.editor?.languageId ?? null;

@@ -317,9 +317,10 @@ describe("other states", () => {
     assert.equal(build(s, config)!.smallImageKey, `${ICON}/typescript.png`);
   });
 
-  it("Agent shell-only falls back to cursor-ai badge when no file language", () => {
+  it("THE BUG: Agent Start-Sleep shows cursor-ai, not editor TypeScript", () => {
     const s = snapshot({
-      editor: editor({ languageId: "plaintext", fileName: "notes" }),
+      // Open .ts must not leak onto a Shell/sleep badge.
+      editor: editor({ languageId: "typescript", fileName: "sample.ts" }),
       cursorHooksInstalled: true,
       cursorAgentLive: agentLive({
         operations: [

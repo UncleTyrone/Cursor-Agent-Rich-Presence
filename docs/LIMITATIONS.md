@@ -12,3 +12,4 @@
 
 - **Rich Presence Assets** — icons are Discord portal art-asset keys (`cursor`, `typescript`, …) uploaded on the bundled application. No CDN / GitHub pin.
 - **Default Discord application ID** — ships as Cursor Ultimate Rich Presence (`DEFAULT_APPLICATION_ID` in `src/constants.ts`). Override with `cursorUltimateRichPresence.applicationId` only if you want your own app.
+- **Live suite skill** — repo-root `skills/presence-live-suite/` (also mirrored under `.cursor/skills/` and the Claude plugin) for Discord presence end-to-end testing.

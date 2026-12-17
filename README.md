@@ -2,9 +2,10 @@
 
 Discord Rich Presence for [Cursor](https://cursor.com) — editing, **Cursor Agent** (official hooks), and **Claude Code** live activity.
 
-Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
+Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord)
 
 Extension id: `UncleTyrone.ultimate-rich-presence`
+
 Settings: `cursorUltimateRichPresence.*`
 
 ## Install (after publish)

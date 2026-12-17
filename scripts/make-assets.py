@@ -58,7 +58,6 @@ FONT = next(
 # 512 straight; everything is drawn at 4x and downsampled once at the end.
 S = 4
 N = 512 * S
-RADIUS = 112
 
 CURSOR_BLACK = (20, 18, 11, 255)
 WHITE = (255, 255, 255, 255)
@@ -119,13 +118,21 @@ def fetch(url: str) -> bytes:
 
 
 def plate(fill) -> Image.Image:
-    img = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    ImageDraw.Draw(img).rounded_rectangle([0, 0, N - 1, N - 1], radius=RADIUS * S, fill=fill)
-    return img
+    """Full-bleed opaque plate — Discord masks large/small images itself.
+
+    Transparent rounded corners made language badges vanish in Discord's small
+    image slot after the first paint (cursor.png stays visible because it is
+    fully opaque). Match Cursor: opaque square, let Discord round the crop.
+    """
+    return Image.new("RGBA", (N, N), fill)
 
 
 def save(img: Image.Image, name: str) -> None:
-    img.resize((512, 512), Image.LANCZOS).save(os.path.join(ASSETS, f"{name}.png"))
+    # RGB (no alpha): Discord's small_image proxy drops badges that use
+    # transparent rounded corners after the first successful paint.
+    img.resize((512, 512), Image.LANCZOS).convert("RGB").save(
+        os.path.join(ASSETS, f"{name}.png")
+    )
 
 
 def fit_mark_on_plate(

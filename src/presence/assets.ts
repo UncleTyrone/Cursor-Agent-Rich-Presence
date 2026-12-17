@@ -169,14 +169,16 @@ export function appAsset(): Asset {
 }
 
 /**
- * The badge says who is driving. Claude gets its own mark. Cursor Agent keeps
- * the language icon (same as editing) — never a second Cursor asset on the card.
+ * The badge says who is driving. Outside an AI session there is nobody to name,
+ * so the slot goes back to the language icon rather than repeating the large
+ * image's own Cursor mark.
  */
 export function badgeForKind(kind: "claudeCode" | "cursorAi" | "editing" | "idle"): Asset | null {
   switch (kind) {
     case "claudeCode":
       return { key: url("claude"), text: "Claude Code" };
     case "cursorAi":
+      return { key: url("cursor-ai"), text: "Cursor AI" };
     case "editing":
     case "idle":
       return null;

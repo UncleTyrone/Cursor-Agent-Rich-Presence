@@ -4,10 +4,8 @@ Discord Rich Presence for [Cursor](https://cursor.com) — editing, **Cursor Age
 
 Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
 
-
-Extension id: `UncleTyrone.ultimate-rich-presence`.
-
-Settings: `cursorUltimateRichPresence.*`.
+Extension id: `UncleTyrone.ultimate-rich-presence`
+Settings: `cursorUltimateRichPresence.*`
 
 ## Install (after publish)
 

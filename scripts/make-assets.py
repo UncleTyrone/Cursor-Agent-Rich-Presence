@@ -64,6 +64,9 @@ CURSOR_BLACK = (20, 18, 11, 255)
 WHITE = (255, 255, 255, 255)
 FILE_INK = (220, 220, 220, 255)
 FILE_FOLD = (90, 90, 90, 255)
+# Same fraction as write_cursor_plate's cube — language/Claude/file marks must
+# fit inside this box so Discord badges match the Cursor logo scale.
+MARK_FRACTION = 0.56
 
 DEVICON = "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/{n}/{n}-original.svg"
 CURSOR_ICON = "https://cursor.com/pwa/icon-512x512.png"
@@ -121,6 +124,22 @@ def plate(fill) -> Image.Image:
 
 def save(img: Image.Image, name: str) -> None:
     img.resize((512, 512), Image.LANCZOS).save(os.path.join(ASSETS, f"{name}.png"))
+
+
+def fit_mark_on_plate(mark: Image.Image, *, fraction: float = MARK_FRACTION) -> Image.Image:
+    """Center `mark` on a Cursor-black plate, scaled to at most `fraction` of N."""
+    cropped = mark.split()[-1].getbbox()
+    if not cropped:
+        return plate(CURSOR_BLACK)
+    content = mark.crop(cropped)
+    max_side = max(1, int(N * fraction))
+    scale = min(max_side / content.width, max_side / content.height)
+    width = max(1, int(content.width * scale))
+    height = max(1, int(content.height * scale))
+    sized = content.resize((width, height), Image.LANCZOS)
+    img = plate(CURSOR_BLACK)
+    img.alpha_composite(sized, ((N - width) // 2, (N - height) // 2))
+    return img
 
 
 def luminance(r: int, g: int, b: int) -> float:
@@ -220,7 +239,8 @@ def render_language_marks(work: str) -> Image.Image:
         "<style>html,body{margin:0;padding:0;background:transparent}"
         f".g{{display:grid;grid-template-columns:repeat({columns},512px);width:{width}px}}"
         ".c{width:512px;height:512px;display:flex;align-items:center;justify-content:center}"
-        ".c img{width:320px;height:320px;object-fit:contain}</style>"
+        # Render large; fit_mark_on_plate shrinks to MARK_FRACTION of the plate.
+        ".c img{width:360px;height:360px;object-fit:contain}</style>"
         f"<div class=g>{''.join(cells)}</div>"
     )
     page = os.path.join(work, "grid.html")
@@ -248,31 +268,30 @@ def write_languages(work: str) -> None:
         mark = adapt_mark_for_dark(
             grid.crop((x, y, x + 512, y + 512)).resize((N, N), Image.LANCZOS)
         )
-        img = plate(CURSOR_BLACK)
-        img.alpha_composite(mark)
-        save(img, name)
+        save(fit_mark_on_plate(mark), name)
 
 
 def write_wordmarks() -> None:
     for name, text in WORDMARKS.items():
-        img = plate(CURSOR_BLACK)
-        font = ImageFont.truetype(FONT, (200 if len(text) <= 3 else 150) * S)
-        ImageDraw.Draw(img).text((N / 2, N / 2), text, font=font, fill=WHITE, anchor="mm")
-        save(img, name)
+        # Draw oversized then fit — keeps weight matched to the Cursor cube.
+        canvas = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+        font = ImageFont.truetype(FONT, (220 if len(text) <= 3 else 170) * S)
+        ImageDraw.Draw(canvas).text((N / 2, N / 2), text, font=font, fill=WHITE, anchor="mm")
+        save(fit_mark_on_plate(canvas), name)
 
 
 def write_file_icon() -> None:
     """A page with a folded corner: it stands for "some file", and any wordmark
     there would be a claim about a language we did not recognise."""
-    img = plate(CURSOR_BLACK)
-    draw = ImageDraw.Draw(img)
+    canvas = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
     x0, y0, x1, y1, fold = 150 * S, 118 * S, 362 * S, 394 * S, 74 * S
     draw.polygon(
         [(x0, y0), (x1 - fold, y0), (x1, y0 + fold), (x1, y1), (x0, y1)],
         fill=FILE_INK,
     )
     draw.polygon([(x1 - fold, y0), (x1, y0 + fold), (x1 - fold, y0 + fold)], fill=FILE_FOLD)
-    save(img, "file")
+    save(fit_mark_on_plate(canvas), "file")
 
 
 def extract_cursor_cube(source: Image.Image) -> Image.Image:
@@ -301,7 +320,7 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
     img = Image.new("RGBA", (N, N), CURSOR_BLACK)
 
     # Same cube size on large image and Agent badge so the marks match.
-    width = int(N * 0.56)
+    width = int(N * MARK_FRACTION)
     height = int(cube.height * width / cube.width)
     x = (N - width) // 2
     y = (N - height) // 2 - (int(N * 0.02) if sparkles else 0)
@@ -347,9 +366,7 @@ def write_claude(work: str) -> None:
         (240, 238, 230),
         tolerance=36.0,
     )
-    img = plate(CURSOR_BLACK)
-    img.alpha_composite(source)
-    save(img, "claude")
+    save(fit_mark_on_plate(source), "claude")
 
 
 def main() -> int:

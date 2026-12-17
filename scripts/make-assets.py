@@ -207,13 +207,13 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
     cube = extract_cursor_cube(source)
     img = Image.new("RGBA", (N, N), CURSOR_BLACK)
 
+    # Same cube size on large image and Agent badge so the marks match.
+    width = int(N * 0.56)
+    height = int(cube.height * width / cube.width)
+    x = (N - width) // 2
+    y = (N - height) // 2 - (int(N * 0.02) if sparkles else 0)
+    img.alpha_composite(cube.resize((width, height), Image.LANCZOS), (x, y))
     if sparkles:
-        # Smaller cube + sparkles inside Discord's circular small-image crop.
-        width = int(N * 0.56)
-        height = int(cube.height * width / cube.width)
-        x = (N - width) // 2
-        y = (N - height) // 2 - int(N * 0.02)  # slight up so sparkles share the disc
-        img.alpha_composite(cube.resize((width, height), Image.LANCZOS), (x, y))
         draw = ImageDraw.Draw(img)
 
         def sparkle(cx, cy, radius, waist):
@@ -226,16 +226,9 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
                 fill=(255, 255, 255, 255),
             )
 
-        # Lower-right of the cube, still inside the inscribed circle (~0.42*N from center).
+        # Lower-right of the cube, inside Discord's circular small-image crop.
         sparkle(355 * S, 355 * S, 44 * S, 11 * S)
         sparkle(318 * S, 382 * S, 20 * S, 5 * S)
-    else:
-        width = int(N * 0.68)
-        height = int(cube.height * width / cube.width)
-        # Optical nudge for the asymmetric cutout (square large-image only).
-        x = (N - width) // 2 + int(N * 0.015)
-        y = (N - height) // 2
-        img.alpha_composite(cube.resize((width, height), Image.LANCZOS), (x, y))
     save(img, name)
 
 

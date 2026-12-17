@@ -27,9 +27,10 @@ describe("languageIdFromFileName", () => {
 });
 
 describe("discordAssetLabel / C language", () => {
-  it("THE BUG: C label is ≥2 chars so Discord accepts small_text", () => {
-    assert.equal(assetForLanguage("c").text.length >= 2, true);
-    assert.equal(assetForLanguage("c").text.trim(), "C");
+  it("THE BUG: C / Cpp labels are Discord-safe (≥2 chars, no +/#)", () => {
+    assert.equal(assetForLanguage("c").text, "C lang");
+    assert.equal(assetForLanguage("cpp").text, "Cpp");
+    assert.equal(assetForLanguage("csharp").text, "CSharp");
     assert.equal(assetForLanguage("kotlin").text, "Kotlin");
   });
 });

@@ -188,19 +188,20 @@ function resolveBadgeLanguage(
 }
 
 /**
- * `Cursor — build.ts`: the file the user has open, which the Claude lines have
- * pushed off the card. Null outside a Claude session, where the badge's own
- * label is already right and the file is on line 1 anyway.
+ * `Cursor - build.ts`: the file the user has open, which Claude lines have
+ * pushed off the card. Agent already shows the tool target on line 1 — use the
+ * language label there (safe for Discord). Em dash / "C++" in small_text has
+ * blanked the badge via SET_ACTIVITY rejection + strip-images.
  */
 function badgeHoverText(
   snapshot: Snapshot,
   config: Config,
   kind: ReturnType<typeof select>,
 ): string | null {
-  if (kind !== "claudeCode" && kind !== "cursorAi") return null;
+  if (kind !== "claudeCode") return null;
   // Respects the same privacy rules as the visible lines, via `{file}`.
   const file = format("{file}", snapshot, config);
-  return file ? `Cursor — ${file}` : null;
+  return file ? `Cursor - ${file}` : null;
 }
 
 /** `Opus — 15.5K in / 1.2K out — 8% ctx`, or null when there's nothing to say. */

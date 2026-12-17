@@ -42,7 +42,7 @@ describe("claude code payload", () => {
       largeImageKey: `${ICON}/cursor.png`,
       largeImageText: "Opus — 15.5K in / 1.2K out — 8% ctx",
       smallImageKey: `${ICON}/typescript.png`,
-      smallImageText: "Cursor — build.ts",
+      smallImageText: "Cursor - build.ts",
     });
   });
 
@@ -269,7 +269,7 @@ describe("payload under privacy modes", () => {
     });
     const activity = build(secret, config)!;
     assert.equal(activity.details, "Claude Code — reading");
-    assert.equal(activity.smallImageText, "Cursor — a file");
+    assert.equal(activity.smallImageText, "Cursor - a file");
   });
 });
 
@@ -366,7 +366,8 @@ describe("other states", () => {
     // No editor file → badge hover falls through to the language label ("C" was
     // 1 char and Discord rejected the whole SET_ACTIVITY, wiping the badge).
     for (const [target, icon, label] of [
-      ["sample.c", "c", "C "],
+      ["sample.c", "c", "C lang"],
+      ["sample.cpp", "cpp", "Cpp"],
       ["sample.kt", "kotlin", "Kotlin"],
     ] as const) {
       const s = snapshot({

@@ -70,5 +70,6 @@ describe("THE BUG: setActivity rejection must not wipe presence", () => {
   it("pads short image text before stripping images", () => {
     assert.match(clientSrc, /padShortImageTexts/);
     assert.match(clientSrc, /retried with padded image text/);
+    assert.match(clientSrc, /retried with safe image text/);
   });
 });

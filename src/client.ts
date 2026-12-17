@@ -277,12 +277,35 @@ export class DiscordClient implements vscode.Disposable {
       return;
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
+      log.warn(
+        `presence set failed (${msg}); small_text=${JSON.stringify(activity.smallImageText)} large_text=${JSON.stringify(activity.largeImageText)}`,
+      );
       const padded = padShortImageTexts(activity);
       if (activityHash(padded) !== activityHash(activity)) {
         try {
           await client.user?.setActivity(padded as never);
           this.lastSentHash = activityHash(padded);
-          log.warn(`presence set failed (${msg}); retried with padded image text`);
+          log.warn(`retried with padded image text`);
+          return;
+        } catch {
+          // fall through
+        }
+      }
+      // Last chance before wiping the badge: force a known-safe hover label.
+      const safeText: Activity = {
+        ...activity,
+        smallImageText: activity.smallImageKey ? "Lang" : activity.smallImageText,
+        largeImageText: activity.largeImageKey
+          ? activity.largeImageText && activity.largeImageText.trim().length >= 2
+            ? activity.largeImageText
+            : "Cursor"
+          : activity.largeImageText,
+      };
+      if (activityHash(safeText) !== activityHash(activity)) {
+        try {
+          await client.user?.setActivity(safeText as never);
+          this.lastSentHash = activityHash(safeText);
+          log.warn(`retried with safe image text`);
           return;
         } catch {
           // fall through to strip images
@@ -290,7 +313,7 @@ export class DiscordClient implements vscode.Disposable {
       }
       const stripped = stripActivityImages(activity);
       if (activityHash(stripped) === activityHash(activity)) throw error;
-      log.warn(`presence set failed (${msg}); retrying without images`);
+      log.warn(`retrying without images`);
       await client.user?.setActivity(stripped as never);
       this.lastSentHash = activityHash(stripped);
       log.debug(

@@ -77,9 +77,11 @@ const NAMES: Readonly<Record<string, string>> = {
   java: "Java",
   kotlin: "Kotlin",
   swift: "Swift",
-  c: "C ",
-  cpp: "C++",
-  csharp: "C#",
+  // Discord rejects 1-char small_text. Avoid "C++"/"C#"/"F#" — some clients
+  // treat those as invalid and wipe the whole badge via our strip fallback.
+  c: "C lang",
+  cpp: "Cpp",
+  csharp: "CSharp",
   ruby: "Ruby",
   php: "PHP",
   html: "HTML",
@@ -94,8 +96,8 @@ const NAMES: Readonly<Record<string, string>> = {
   latex: "LaTeX",
   dockerfile: "Dockerfile",
   makefile: "Makefile",
-  objectivec: "Objective-C",
-  fsharp: "F#",
+  objectivec: "Objective C",
+  fsharp: "FSharp",
   restructuredtext: "reStructuredText",
   vue: "Vue",
   svelte: "Svelte",
@@ -181,12 +183,17 @@ export function assetForLanguage(languageId: string | null): Asset {
 /**
  * Discord SET_ACTIVITY rejects `small_text` / `large_text` under 2 characters.
  * A lone "C" (from languageId `c`) used to blank the whole badge via our
- * strip-images fallback.
+ * strip-images fallback. Also strip `#`/`+` which have tripped the same path
+ * for Cpp / CSharp labels.
  */
 export function discordAssetLabel(label: string): string {
-  const trimmed = label.trim();
-  if (trimmed.length === 0) return "File";
-  return trimmed.length === 1 ? `${trimmed} ` : trimmed;
+  const cleaned = label
+    .replace(/\+/g, "p")
+    .replace(/#/g, "Sharp")
+    .replace(/—/g, "-")
+    .trim();
+  if (cleaned.length === 0) return "File";
+  return cleaned.length === 1 ? `${cleaned} lang` : cleaned;
 }
 
 /**

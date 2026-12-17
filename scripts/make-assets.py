@@ -8,11 +8,10 @@ Needs Pillow, network access, and Google Chrome (used headless, as the SVG
 renderer — macOS ships no `rsvg-convert`, and `qlmanage` hands back the Finder's
 generic SVG thumbnail rather than the drawing).
 
-Every icon is a 512x512 rounded plate. Language marks are the real brand logos
-from devicon, on a light plate: they are drawn for a light ground, and inverting
-a coloured mark to fit a dark one turns Ruby cyan. Cursor and Claude keep their
-own plates — those two are app icons, not language icons, and they are the ones
-a reader identifies at badge size.
+Every icon is a 512x512 rounded plate on Cursor black. Language marks are the
+real brand logos from devicon: coloured marks stay as-is; near-black / grey
+marks (and wordmarks) are remapped to white so they stay readable. Cursor and
+Claude share that same dark plate — app icons a reader identifies at badge size.
 
 Up to 0.1.2 these were all lettermarks drawn from scratch, which is how a
 markdown file ended up on the card as a 512px "MD". That version avoided having
@@ -43,7 +42,17 @@ CHROME = next(
     ),
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
 )
-FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+FONT = next(
+    (
+        path
+        for path in (
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            r"C:\Windows\Fonts\arialbd.ttf",
+        )
+        if os.path.exists(path)
+    ),
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+)
 
 # Supersampling factor. Rounded corners and the sparkle's points alias badly at
 # 512 straight; everything is drawn at 4x and downsampled once at the end.
@@ -51,10 +60,10 @@ S = 4
 N = 512 * S
 RADIUS = 112
 
-LIGHT = (244, 245, 247, 255)
-INK = (43, 47, 58, 255)
 CURSOR_BLACK = (20, 18, 11, 255)
-CLAUDE_CREAM = (240, 238, 230, 255)
+WHITE = (255, 255, 255, 255)
+FILE_INK = (220, 220, 220, 255)
+FILE_FOLD = (90, 90, 90, 255)
 
 DEVICON = "https://cdn.jsdelivr.net/gh/devicons/devicon/icons/{n}/{n}-original.svg"
 CURSOR_ICON = "https://cursor.com/pwa/icon-512x512.png"
@@ -114,6 +123,88 @@ def save(img: Image.Image, name: str) -> None:
     img.resize((512, 512), Image.LANCZOS).save(os.path.join(ASSETS, f"{name}.png"))
 
 
+def luminance(r: int, g: int, b: int) -> float:
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def saturation(r: int, g: int, b: int) -> float:
+    mx, mn = max(r, g, b), min(r, g, b)
+    return (mx - mn) / mx if mx else 0.0
+
+
+def adapt_mark_for_dark(mark: Image.Image) -> Image.Image:
+    """Keep coloured brand marks; remap near-black/grey ink to white.
+
+    Skips remapping when the mark already has a real black/white contrast pair
+    (both dark and light achromatic ink in meaningful amounts) so those designs
+    are not flipped inside-out. Also lifts overall-too-dark marks (e.g. bash)
+    that would otherwise vanish into the Cursor-black plate.
+    """
+    pixels = mark.load()
+    w, h = mark.size
+    dark = light = chroma = opaque = 0
+    lum_sum = 0.0
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = pixels[x, y]
+            if a < 24:
+                continue
+            opaque += 1
+            lum_sum += luminance(r, g, b)
+            if saturation(r, g, b) >= 0.22:
+                chroma += 1
+                continue
+            if luminance(r, g, b) < 140:
+                dark += 1
+            elif luminance(r, g, b) > 200:
+                light += 1
+
+    avg_lum = (lum_sum / opaque) if opaque else 255.0
+    too_dark = avg_lum < 90 and opaque > 200
+
+    # Mostly coloured and already bright enough → leave alone (Ruby, Python, JS…).
+    if not too_dark and chroma > (dark + light) * 0.35 and chroma > 80:
+        return mark
+    # Intentional B/W artwork → leave alone.
+    if not too_dark and dark > 80 and light > 80 and light > dark * 0.25:
+        return mark
+    # Mostly dark/grey ink (or whole mark too dim) → paint dark greys white.
+    if dark < 40 and not too_dark:
+        return mark
+
+    out = mark.copy()
+    target = out.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = pixels[x, y]
+            if a < 24:
+                continue
+            if saturation(r, g, b) >= 0.22:
+                continue
+            if luminance(r, g, b) > 200:
+                continue
+            # Darker source → more opaque white (soft antialias edges stay soft).
+            strength = max(0.0, min(1.0, (200 - luminance(r, g, b)) / 200))
+            target[x, y] = (255, 255, 255, int(a * (0.35 + 0.65 * strength)))
+    return out
+
+
+def punch_near_color(img: Image.Image, color, *, tolerance: float = 28.0) -> Image.Image:
+    """Make pixels close to `color` transparent (Claude's baked-in cream plate)."""
+    out = img.copy()
+    pixels = out.load()
+    cr, cg, cb = color[:3]
+    w, h = out.size
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = pixels[x, y]
+            if a < 8:
+                continue
+            if abs(r - cr) + abs(g - cg) + abs(b - cb) <= tolerance * 3:
+                pixels[x, y] = (r, g, b, 0)
+    return out
+
+
 def render_language_marks(work: str) -> Image.Image:
     """One Chrome run for all of devicon, as a transparent grid to slice up."""
     columns = 6
@@ -154,31 +245,33 @@ def write_languages(work: str) -> None:
     grid = render_language_marks(work)
     for index, name in enumerate(LANGUAGES):
         x, y = (index % 6) * 512, (index // 6) * 512
-        mark = grid.crop((x, y, x + 512, y + 512)).resize((N, N), Image.LANCZOS)
-        img = plate(LIGHT)
+        mark = adapt_mark_for_dark(
+            grid.crop((x, y, x + 512, y + 512)).resize((N, N), Image.LANCZOS)
+        )
+        img = plate(CURSOR_BLACK)
         img.alpha_composite(mark)
         save(img, name)
 
 
 def write_wordmarks() -> None:
     for name, text in WORDMARKS.items():
-        img = plate(LIGHT)
+        img = plate(CURSOR_BLACK)
         font = ImageFont.truetype(FONT, (200 if len(text) <= 3 else 150) * S)
-        ImageDraw.Draw(img).text((N / 2, N / 2), text, font=font, fill=INK, anchor="mm")
+        ImageDraw.Draw(img).text((N / 2, N / 2), text, font=font, fill=WHITE, anchor="mm")
         save(img, name)
 
 
 def write_file_icon() -> None:
     """A page with a folded corner: it stands for "some file", and any wordmark
     there would be a claim about a language we did not recognise."""
-    img = plate(LIGHT)
+    img = plate(CURSOR_BLACK)
     draw = ImageDraw.Draw(img)
     x0, y0, x1, y1, fold = 150 * S, 118 * S, 362 * S, 394 * S, 74 * S
     draw.polygon(
         [(x0, y0), (x1 - fold, y0), (x1, y0 + fold), (x1, y1), (x0, y1)],
-        fill=(107, 114, 128, 255),
+        fill=FILE_INK,
     )
-    draw.polygon([(x1 - fold, y0), (x1, y0 + fold), (x1 - fold, y0 + fold)], fill=LIGHT)
+    draw.polygon([(x1 - fold, y0), (x1, y0 + fold), (x1 - fold, y0 + fold)], fill=FILE_FOLD)
     save(img, "file")
 
 
@@ -247,15 +340,16 @@ def write_claude(work: str) -> None:
     with open(raw, "wb") as handle:
         handle.write(fetch(CLAUDE_ICON))
     # Cropped inside the source's drop shadow, so the plate edge is ours rather
-    # than a smudge of someone else's.
-    source = Image.open(raw).convert("RGBA").crop((5, 3, 331, 329)).resize((512, 512), Image.LANCZOS)
-
-    img = Image.new("RGBA", (512, 512), CLAUDE_CREAM)
+    # than a smudge of someone else's. Punch the baked-in cream so the mark
+    # sits on the same Cursor-black plate as everything else.
+    source = punch_near_color(
+        Image.open(raw).convert("RGBA").crop((5, 3, 331, 329)).resize((N, N), Image.LANCZOS),
+        (240, 238, 230),
+        tolerance=36.0,
+    )
+    img = plate(CURSOR_BLACK)
     img.alpha_composite(source)
-    mask = Image.new("L", (N, N), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, N - 1, N - 1], radius=RADIUS * S, fill=255)
-    img.putalpha(mask.resize((512, 512), Image.LANCZOS))
-    img.save(os.path.join(ASSETS, "claude.png"))
+    save(img, "claude")
 
 
 def main() -> int:

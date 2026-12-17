@@ -307,9 +307,9 @@ the headline picture of the card a 512px "MD" — the card read as a markdown do
 than as Cursor. The language icon it displaced takes the badge slot whenever no AI session
 is claiming it, and is dropped entirely when `privacy.mode` is `minimal` rather than
 repeating the large image. The marks themselves are the real brand logos — devicon for
-languages, each vendor's own app icon for Cursor and Claude — on a light plate, since a
-brand mark drawn for a light ground goes wrong when inverted onto a dark one. Regenerate
-with `scripts/make-assets.py`; do not hand-edit `assets/`.
+languages, each vendor's own app icon for Cursor and Claude — on Cursor black, with
+near-black/grey marks remapped to white so they stay readable. Regenerate with
+`scripts/make-assets.py`; do not hand-edit `assets/`.
 
 ### Privacy
 

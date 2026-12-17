@@ -1,4 +1,4 @@
-# Cursor Discord Rich Presence — Capability Inventory
+# Cursor Agent Rich Presence — Capability Inventory
 
 Research date: 2026-12-15. Confidence tags: **CONFIRMED** (official docs or first-party staff statement), **LIKELY** (strong secondary evidence / competitor implementations / community reverse-engineering), **UNKNOWN** (unverified or conflicting).
 

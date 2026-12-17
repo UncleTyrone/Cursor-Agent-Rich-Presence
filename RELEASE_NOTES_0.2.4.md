@@ -1,30 +1,30 @@
-# Cursor Discord Rich Presence v0.2.4
+# Cursor Agent Rich Presence v0.2.4
 
 First public UncleTyrone line through **0.2.4**. Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
 
 **Marketplace id:** `UncleTyrone.agent-live-presence`  
-**Display name:** Cursor Discord Rich Presence  
-**Settings:** `cursorDiscordRichPresence.*`  
+**Display name:** Cursor Agent Rich Presence  
+**Settings:** `cursorAgentRichPresence.*`  
 **Unified version:** extension + Claude plugin both at `0.2.4`
 
-**Full Changelog**: https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence/compare/v0.1.5...v0.2.4
+**Full Changelog**: https://github.com/UncleTyrone/Cursor-Agent-Rich-Presence/compare/v0.1.5...v0.2.4
 
 ## What's new
 
 ### Branding
 
-- Product name **Cursor Discord Rich Presence** (publisher `UncleTyrone`)
-- Extension id `UncleTyrone.agent-live-presence` (Marketplace forbids `cursor` / `discord` in the package slug); settings `cursorDiscordRichPresence.*`
-- Claude Code marketplace / plugin path: `UncleTyrone/Cursor-Discord-Rich-Presence` (plugin id `cursor-discord-rich-presence`)
-- Bundled Discord application ID for this fork (override with `cursorDiscordRichPresence.applicationId`)
+- Product name **Cursor Agent Rich Presence** (publisher `UncleTyrone`)
+- Extension id `UncleTyrone.agent-live-presence` (Marketplace rejects `discord` in the package slug); settings `cursorAgentRichPresence.*`
+- Repo / Claude marketplace: `UncleTyrone/Cursor-Agent-Rich-Presence` (plugin id `cursor-agent-rich-presence`)
+- Bundled application ID for this fork (override with `cursorAgentRichPresence.applicationId`)
 - Added `homepage` and `bugs` metadata; VSIX no longer ships hook tests or `SPEC.md`
-- Updated product icon / Cursor mark assets for Discord’s circular crop
+- Updated product icon / Cursor mark assets for circular crop
 - Restored full README (hero card + demo GIF, privacy, templates, limitations) for this fork
-- Legacy `cursor-ultimate-rich-presence` / `cursor2discord` hook markers stripped on reconcile
+- Legacy `cursor-discord-rich-presence` / `cursor-ultimate-rich-presence` / `cursor2discord` hook markers stripped on reconcile
 
 ### Cursor Agent live presence
 
-- Observe-only hooks installed into `~/.cursor/hooks.json` when `cursorDiscordRichPresence.cursorAgentHooks` is on
+- Observe-only hooks installed into `~/.cursor/hooks.json` when `cursorAgentRichPresence.cursorAgentHooks` is on
 - Sidecar bridge reports tools, shell, MCP, Task/subagents, Tab, and thinking
 - Parallel ops rotate on the Discord rate-limit cadence and set `party.size` when more than one op is visible
 - Parent/worker family merge via explicit `parentConversationId` (no same-cwd guessing); co-spawn / quiet-clear guards so empty chats and leftovers do not inflate parties
@@ -91,6 +91,6 @@ Or local VSIX: `npm run package` → install `agent-live-presence-0.2.4.vsix`.
 Claude companion:
 
 ```
-/plugin marketplace add UncleTyrone/Cursor-Discord-Rich-Presence
-/plugin install cursor-discord-rich-presence
+/plugin marketplace add UncleTyrone/Cursor-Agent-Rich-Presence
+/plugin install cursor-agent-rich-presence
 ```

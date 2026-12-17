@@ -10,7 +10,7 @@ import { mergeClaudeLive, type ClaudeSidecarLike } from "./claudeMerge.js";
 import { log } from "../log.js";
 
 /**
- * Reads the sidecar files written by the Cursor Discord Rich Presence Claude Code plugin.
+ * Reads the sidecar files written by the Cursor Agent Rich Presence Claude Code plugin.
  *
  * This provider only ever reads. Installing and removing the plugin is done
  * through Claude Code's own commands, so there is no configuration here to
@@ -38,7 +38,7 @@ const SWEEP_MS = 10_000;
 const STALE_MS = 6 * 60 * 60 * 1000;
 
 function sessionsDir(): string {
-  return path.join(os.homedir(), ".claude", "cursor-discord-rich-presence", "sessions");
+  return path.join(os.homedir(), ".claude", "cursor-agent-rich-presence", "sessions");
 }
 
 export class ClaudeSessionProvider implements vscode.Disposable {

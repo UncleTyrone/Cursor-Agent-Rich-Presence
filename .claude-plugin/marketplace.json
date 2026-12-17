@@ -1,14 +1,14 @@
 {
-  "name": "cursor-discord-rich-presence",
+  "name": "cursor-agent-rich-presence",
   "owner": {
     "name": "UncleTyrone",
     "url": "https://github.com/UncleTyrone"
   },
   "plugins": [
     {
-      "name": "cursor-discord-rich-presence",
-      "source": "./plugins/cursor-discord-rich-presence",
-      "description": "Publishes what Claude Code is doing to a local file, so Cursor Discord Rich Presence can show it on your Discord profile."
+      "name": "cursor-agent-rich-presence",
+      "source": "./plugins/cursor-agent-rich-presence",
+      "description": "Publishes what Claude Code is doing to a local file, so Cursor Agent Rich Presence can show it on your profile status."
     }
   ]
 }

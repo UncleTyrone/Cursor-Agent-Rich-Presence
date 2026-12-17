@@ -1,7 +1,7 @@
-# Architecture — Cursor Discord Rich Presence
+# Architecture — Cursor Agent Rich Presence
 
 Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
-Package id `agent-live-presence` (Marketplace slug — no `cursor`/`discord` tokens); display name Cursor Discord Rich Presence; settings `cursorDiscordRichPresence.*`.
+Package id `agent-live-presence` (Marketplace slug — no `cursor`/`discord` tokens); display name Cursor Agent Rich Presence; settings `cursorAgentRichPresence.*`.
 
 ## Data flow
 
@@ -21,8 +21,8 @@ Detection is decoupled from Discord presentation. Providers only `store.patch`.
 |---|---|---|
 | Editor / git / idle | VS Code APIs | `editor`, `git`, `lastInputAt`, … |
 | Claude Code (basic) | Terminal shell execution | `claudeCode.sessions` |
-| Claude Code (live) | Plugin hooks → `~/.claude/cursor-discord-rich-presence/sessions/` (CLI `ppid`; IDE panel uses `runtime:"ide"` + freshness, never the editor pid) | `claudeLive` |
-| Cursor Agent (live) | `~/.cursor/hooks.json` → bridge → `~/.cursor/cursor-discord-rich-presence/agent-sessions/` | `cursorAgentLive` |
+| Claude Code (live) | Plugin hooks → `~/.claude/cursor-agent-rich-presence/sessions/` (CLI `ppid`; IDE panel uses `runtime:"ide"` + freshness, never the editor pid) | `claudeLive` |
+| Cursor Agent (live) | `~/.cursor/hooks.json` → bridge → `~/.cursor/cursor-agent-rich-presence/agent-sessions/` | `cursorAgentLive` |
 | Cursor Agent (fallback) | Edit-shape heuristic | `cursorAi` only when hooks **not** installed |
 
 Priority (default): `claudeCode` → `cursorAi` → `editing` → `idle`.

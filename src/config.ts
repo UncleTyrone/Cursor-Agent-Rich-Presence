@@ -47,7 +47,7 @@ export interface Config {
   readonly statusBar: { readonly enabled: boolean };
 }
 
-const SECTION = "cursorDiscordRichPresence";
+const SECTION = "cursorAgentRichPresence";
 
 export function readConfig(): Config {
   const c = vscode.workspace.getConfiguration(SECTION);
@@ -131,7 +131,7 @@ export function readConfig(): Config {
   };
 }
 
-/** Fires on any change under the `cursorDiscordRichPresence.` section. */
+/** Fires on any change under the `cursorAgentRichPresence.` section. */
 export function onConfigChange(listener: (config: Config) => void): vscode.Disposable {
   return vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration(SECTION)) listener(readConfig());

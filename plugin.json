@@ -1,12 +1,12 @@
 {
   "name": "agent-live-presence",
   "version": "0.2.4",
-  "description": "Discord Rich Presence for Cursor — editing, Cursor Agent hooks, and Claude Code live activity with parallel-agent rotation. Includes the presence-live-suite skill for end-to-end Discord badge testing.",
+  "description": "Rich Presence for Cursor — editing, Cursor Agent hooks, and Claude Code live activity with parallel-agent rotation. Includes the presence-live-suite skill for end-to-end badge testing.",
   "author": {
     "name": "UncleTyrone"
   },
-  "homepage": "https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence",
-  "repository": "https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence",
+  "homepage": "https://github.com/UncleTyrone/Cursor-Agent-Rich-Presence",
+  "repository": "https://github.com/UncleTyrone/Cursor-Agent-Rich-Presence",
   "license": "MIT",
   "keywords": [
     "discord",

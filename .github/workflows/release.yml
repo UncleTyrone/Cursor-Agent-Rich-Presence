@@ -31,7 +31,7 @@ jobs:
         run: |
           tag="${GITHUB_REF_NAME}"
           package="v$(node -p "require('./package.json').version")"
-          plugin="v$(node -p "require('./plugins/cursor-discord-rich-presence/.claude-plugin/plugin.json').version")"
+          plugin="v$(node -p "require('./plugins/cursor-agent-rich-presence/.claude-plugin/plugin.json').version")"
 
           fail=0
           for pair in "package.json:$package" "plugin.json:$plugin"; do

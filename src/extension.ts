@@ -27,22 +27,22 @@ Run these inside Claude Code, in any session.
 
 ## 1. Add the marketplace
 
-    /plugin marketplace add UncleTyrone/Cursor-Discord-Rich-Presence
+    /plugin marketplace add UncleTyrone/Cursor-Agent-Rich-Presence
 
 ## 2. Install the plugin
 
-    /plugin install cursor-discord-rich-presence
+    /plugin install cursor-agent-rich-presence
 
 Your Discord card now shows the tool Claude is running and the file it's touching:
 
     Claude Code — editing client.ts
 
 This adds hooks inside the plugin. It does not touch your \`~/.claude/settings.json\`.
-Remove it any time with \`/plugin uninstall cursor-discord-rich-presence\`.
+Remove it any time with \`/plugin uninstall cursor-agent-rich-presence\`.
 
 ## 3. Optional — add tokens
 
-    /cursor-discord-rich-presence:enable-tokens
+    /cursor-agent-rich-presence:enable-tokens
 
 Adds token counts, context usage, the model name and the session title.
 
@@ -74,7 +74,7 @@ class Runtime implements vscode.Disposable {
   constructor(private readonly context: vscode.ExtensionContext) {
     this.config = readConfig();
     this.statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-    this.statusBar.command = "cursorDiscordRichPresence.toggle";
+    this.statusBar.command = "cursorAgentRichPresence.toggle";
 
     this.editor = new EditorProvider(this.store, this.config);
     this.idle = new IdleProvider(this.store, this.config, () => this.publish());
@@ -146,9 +146,9 @@ class Runtime implements vscode.Disposable {
     );
 
     const blocked = !this.config.enabled
-      ? "disabled by cursorDiscordRichPresence.enabled = false"
+      ? "disabled by cursorAgentRichPresence.enabled = false"
       : this.suppressed
-        ? "workspace matches cursorDiscordRichPresence.privacy.ignoredWorkspaces"
+        ? "workspace matches cursorAgentRichPresence.privacy.ignoredWorkspaces"
         : !this.leadership.isLeader
           ? "another Cursor window holds the Discord connection"
           : undefined;
@@ -206,10 +206,10 @@ class Runtime implements vscode.Disposable {
       )
       .then((choice) => {
         if (choice === "Show me how") {
-          void vscode.commands.executeCommand("cursorDiscordRichPresence.setUpClaudeCode");
+          void vscode.commands.executeCommand("cursorAgentRichPresence.setUpClaudeCode");
         } else if (choice === "Never") {
           void vscode.workspace
-            .getConfiguration("cursorDiscordRichPresence")
+            .getConfiguration("cursorAgentRichPresence")
             .update("claudeCode.liveActivity", false, vscode.ConfigurationTarget.Global);
         }
       });
@@ -232,7 +232,7 @@ class Runtime implements vscode.Disposable {
     if (this.suppressed) {
       this.statusBar.text = "$(circle-slash) Discord";
       this.statusBar.tooltip =
-        "Presence suppressed: this workspace matches cursorDiscordRichPresence.privacy.ignoredWorkspaces.";
+        "Presence suppressed: this workspace matches cursorAgentRichPresence.privacy.ignoredWorkspaces.";
     } else if (!this.config.enabled) {
       this.statusBar.text = "$(circle-slash) Discord";
       this.statusBar.tooltip = "Rich Presence disabled. Click to enable.";
@@ -296,16 +296,16 @@ class Runtime implements vscode.Disposable {
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(initLog());
-  log.info("Cursor Discord Rich Presence activating");
+  log.info("Cursor Agent Rich Presence activating");
 
   runtime = new Runtime(context);
   context.subscriptions.push(runtime);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("cursorDiscordRichPresence.reconnect", () => runtime?.reconnect()),
-    vscode.commands.registerCommand("cursorDiscordRichPresence.disconnect", () => runtime?.disconnect()),
-    vscode.commands.registerCommand("cursorDiscordRichPresence.showLog", () => log.show()),
-    vscode.commands.registerCommand("cursorDiscordRichPresence.setUpClaudeCode", async () => {
+    vscode.commands.registerCommand("cursorAgentRichPresence.reconnect", () => runtime?.reconnect()),
+    vscode.commands.registerCommand("cursorAgentRichPresence.disconnect", () => runtime?.disconnect()),
+    vscode.commands.registerCommand("cursorAgentRichPresence.showLog", () => log.show()),
+    vscode.commands.registerCommand("cursorAgentRichPresence.setUpClaudeCode", async () => {
       // Instructions, not automation. Both steps mutate Claude Code's own
       // configuration, so Claude Code performs them, with the user approving.
       const document = await vscode.workspace.openTextDocument({
@@ -314,8 +314,8 @@ export function activate(context: vscode.ExtensionContext): void {
       });
       await vscode.window.showTextDocument(document, { preview: false });
     }),
-    vscode.commands.registerCommand("cursorDiscordRichPresence.toggle", async () => {
-      const settings = vscode.workspace.getConfiguration("cursorDiscordRichPresence");
+    vscode.commands.registerCommand("cursorAgentRichPresence.toggle", async () => {
+      const settings = vscode.workspace.getConfiguration("cursorAgentRichPresence");
       const next = !settings.get<boolean>("enabled", true);
       await settings.update("enabled", next, vscode.ConfigurationTarget.Global);
     }),

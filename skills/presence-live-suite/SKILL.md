@@ -1,7 +1,7 @@
 ---
 name: presence-live-suite
 description: >-
-  Run the Cursor Discord Rich Presence live test suite (every language,
+  Run the Cursor Agent Rich Presence live test suite (every language,
   Phase A then B then parallel Phase C at the end; point Claude at its
   presence-live-suite skill). Use when the user says run the test suite, run
   the suite, live suite, presence suite, language suite, or asks for the
@@ -176,7 +176,7 @@ Do **not** paste a long hand-rolled suite prompt into Claude.
 After starting (or finishing) the Cursor run, tell the user to run the Claude
 plugin skill instead. Point them at:
 
-`plugins/cursor-discord-rich-presence/skills/presence-live-suite/SKILL.md`
+`plugins/cursor-agent-rich-presence/skills/presence-live-suite/SKILL.md`
 
 Suggested one-liner for Claude Code (after the plugin skill is installed /
 available):
@@ -188,7 +188,7 @@ Run the presence-live-suite skill
 Or, if they need an explicit path:
 
 ```
-Read and follow plugins/cursor-discord-rich-presence/skills/presence-live-suite/SKILL.md — run that Discord presence live suite now.
+Read and follow plugins/cursor-agent-rich-presence/skills/presence-live-suite/SKILL.md — run that Discord presence live suite now.
 ```
 
 That skill is the Claude equivalent of this one (same A → B → parallel C rules,

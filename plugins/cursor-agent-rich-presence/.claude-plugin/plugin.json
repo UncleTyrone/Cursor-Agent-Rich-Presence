@@ -1,0 +1,11 @@
+{
+  "name": "cursor-agent-rich-presence",
+  "description": "Publishes what Claude Code is doing to a local sidecar file, so Cursor Agent Rich Presence can show it on your profile status.",
+  "version": "0.2.4",
+  "author": {
+    "name": "UncleTyrone"
+  },
+  "homepage": "https://github.com/UncleTyrone/Cursor-Agent-Rich-Presence",
+  "repository": "https://github.com/UncleTyrone/Cursor-Agent-Rich-Presence",
+  "license": "MIT"
+}

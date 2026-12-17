@@ -40,7 +40,7 @@ describe("asset CDN ref", () => {
     assert.equal(currentAssetRef(), "main");
     assert.match(
       assetForLanguage("typescript").key,
-      /raw\.githubusercontent\.com\/.+\/main\/assets\/typescript\.png$/,
+      /cdn\.jsdelivr\.net\/gh\/.+@main\/assets\/typescript\.png$/,
     );
   });
 
@@ -50,7 +50,7 @@ describe("asset CDN ref", () => {
     assert.equal(currentAssetRef(), sha);
     assert.match(
       assetForLanguage("file").key,
-      new RegExp(`raw\\.githubusercontent\\.com/.+/${sha}/assets/file\\.png$`),
+      new RegExp(`cdn\\.jsdelivr\\.net/gh/.+@${sha}/assets/file\\.png$`),
     );
   });
 

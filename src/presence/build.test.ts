@@ -39,10 +39,10 @@ describe("claude code payload", () => {
       details: "Claude Code — editing client.ts",
       state: "1 agent — add rate limiting — 15.5K in / 1.2K out — 8% ctx — my-project — main",
       startTimestamp: base.sessionStartedAt,
-      largeImageKey: `${ICON}/cursor.png`,
+      largeImageKey: `${ICON}/typescript.png`,
       largeImageText: "Opus — 15.5K in / 1.2K out — 8% ctx",
-      smallImageKey: `${ICON}/typescript.png`,
-      smallImageText: "Cursor - build.ts",
+      smallImageKey: `${ICON}/cursor.png`,
+      smallImageText: "Cursor",
     });
   });
 
@@ -142,10 +142,12 @@ describe("claude code payload", () => {
     assert.equal("startTimestamp" in build(base, off)!, false);
   });
 
-  it("falls back to the language label when Claude has a file target but no editor", () => {
+  it("falls back to the language mark when Claude has a file target but no editor", () => {
     const s = snapshot({ editor: null, claudeLive: live() });
-    assert.equal(build(s, config)!.smallImageKey, `${ICON}/typescript.png`);
-    assert.equal(build(s, config)!.smallImageText, "TypeScript");
+    const activity = build(s, config)!;
+    assert.equal(activity.largeImageKey, `${ICON}/typescript.png`);
+    assert.equal(activity.smallImageKey, `${ICON}/cursor.png`);
+    assert.equal(activity.smallImageText, "Cursor");
   });
 });
 
@@ -158,9 +160,15 @@ describe("payload under privacy modes", () => {
       privacy: { ...config.privacy, mode: "hideFileNames" },
     })!;
     assert.equal(activity.details, "Claude Code — editing");
-    // Language badge from the .ts target — name only, no path leak.
-    assert.equal(activity.smallImageText, "TypeScript");
-    for (const field of [activity.details, activity.state, activity.smallImageText]) {
+    // Language mark on large; Cursor cube on small — no path leak.
+    assert.equal(activity.largeImageKey, `${ICON}/typescript.png`);
+    assert.equal(activity.smallImageText, "Cursor");
+    for (const field of [
+      activity.details,
+      activity.state,
+      activity.largeImageText,
+      activity.smallImageText,
+    ]) {
       assert.ok(!(field ?? "").includes("client.ts"));
       assert.ok(!(field ?? "").includes("build.ts"));
     }
@@ -169,7 +177,9 @@ describe("payload under privacy modes", () => {
   it("minimal drops the title, leaving tokens — which name nothing", () => {
     const activity = build(s, { ...config, privacy: { ...config.privacy, mode: "minimal" } })!;
     assert.equal(activity.state, "1 agent — 15.5K in / 1.2K out — 8% ctx");
-    assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
+    // No language under minimal → Claude AI mark on large, Cursor on small.
+    assert.equal(activity.largeImageKey, `${ICON}/claude.png`);
+    assert.equal(activity.smallImageKey, `${ICON}/cursor.png`);
   });
 
   it("THE BUG: parallel Claude agents encode party size and ops", () => {
@@ -269,7 +279,9 @@ describe("payload under privacy modes", () => {
     });
     const activity = build(secret, config)!;
     assert.equal(activity.details, "Claude Code — reading");
-    assert.equal(activity.smallImageText, "Cursor - a file");
+    // Mark is on large (external URLs paint there); Cursor cube on small.
+    assert.equal(activity.smallImageText, "Cursor");
+    assert.equal(activity.smallImageKey, `${ICON}/cursor.png`);
   });
 });
 
@@ -281,10 +293,10 @@ describe("other states", () => {
       details: "Editing build.ts",
       state: "my-project — main",
       startTimestamp: now,
-      largeImageKey: `${ICON}/cursor.png`,
-      largeImageText: "Cursor",
-      smallImageKey: `${ICON}/typescript.png`,
-      smallImageText: "TypeScript",
+      largeImageKey: `${ICON}/typescript.png`,
+      largeImageText: "TypeScript",
+      smallImageKey: `${ICON}/cursor.png`,
+      smallImageText: "Cursor",
     });
   });
 
@@ -293,12 +305,12 @@ describe("other states", () => {
     const activity = build(s, config)!;
     assert.equal(activity.details, "Cursor Agent — working");
     assert.equal(activity.largeImageText, "Model: Default");
-    assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
-    // Open editor language wins over the AI fallback badge.
-    assert.equal(activity.smallImageKey, `${ICON}/typescript.png`);
+    // Open editor language is the large mark; Cursor cube is the small badge.
+    assert.equal(activity.largeImageKey, `${ICON}/typescript.png`);
+    assert.equal(activity.smallImageKey, `${ICON}/cursor.png`);
   });
 
-  it("THE BUG: Agent Read/Write of .ts shows TypeScript badge, not cursor-ai", () => {
+  it("THE BUG: Agent Read/Write of .ts shows TypeScript mark, not cursor-ai", () => {
     const s = snapshot({
       editor: editor({ languageId: "markdown", fileName: "README.md" }),
       cursorHooksInstalled: true,
@@ -314,12 +326,13 @@ describe("other states", () => {
         ],
       }),
     });
-    assert.equal(build(s, config)!.smallImageKey, `${ICON}/typescript.png`);
+    assert.equal(build(s, config)!.largeImageKey, `${ICON}/typescript.png`);
+    assert.equal(build(s, config)!.smallImageKey, `${ICON}/cursor.png`);
   });
 
-  it("THE BUG: Agent Start-Sleep shows cursor-ai, not editor TypeScript", () => {
+  it("THE BUG: Agent Start-Sleep shows cursor-ai mark, not editor TypeScript", () => {
     const s = snapshot({
-      // Open .ts must not leak onto a Shell/sleep badge.
+      // Open .ts must not leak onto a Shell/sleep mark.
       editor: editor({ languageId: "typescript", fileName: "sample.ts" }),
       cursorHooksInstalled: true,
       cursorAgentLive: agentLive({
@@ -334,10 +347,11 @@ describe("other states", () => {
         ],
       }),
     });
-    assert.equal(build(s, config)!.smallImageKey, `${ICON}/cursor-ai.png`);
+    assert.equal(build(s, config)!.largeImageKey, `${ICON}/cursor-ai.png`);
+    assert.equal(build(s, config)!.smallImageKey, `${ICON}/cursor.png`);
   });
 
-  it("Python / Rust / CSS agent targets pick the matching language badge", () => {
+  it("Python / Rust / CSS agent targets pick the matching language mark", () => {
     for (const [target, icon] of [
       ["app.py", "python"],
       ["main.rs", "rust"],
@@ -358,13 +372,12 @@ describe("other states", () => {
           ],
         }),
       });
-      assert.equal(build(s, config)!.smallImageKey, `${ICON}/${icon}.png`, target);
+      assert.equal(build(s, config)!.largeImageKey, `${ICON}/${icon}.png`, target);
+      assert.equal(build(s, config)!.smallImageKey, `${ICON}/cursor.png`, target);
     }
   });
 
-  it("THE BUG: sample.c / sample.kt keep a Discord-legal small_text (≥2 chars)", () => {
-    // No editor file → badge hover falls through to the language label ("C" was
-    // 1 char and Discord rejected the whole SET_ACTIVITY, wiping the badge).
+  it("THE BUG: sample.c / sample.kt keep Discord-legal image text (≥2 chars)", () => {
     for (const [target, icon, label] of [
       ["sample.c", "c", "C lang"],
       ["sample.cpp", "cpp", "Cpp"],
@@ -386,12 +399,14 @@ describe("other states", () => {
         }),
       });
       const activity = build(s, config)!;
-      assert.equal(activity.smallImageKey, `${ICON}/${icon}.png`, target);
-      assert.equal(activity.smallImageText, label, target);
+      assert.equal(activity.largeImageKey, `${ICON}/${icon}.png`, target);
+      // Hover (Model: …) wins on large_text; language name stays Discord-legal via key.
       assert.ok(
-        (activity.smallImageText?.length ?? 0) >= 2,
-        `${target} small_text must be ≥2 chars for Discord`,
+        (activity.largeImageText?.length ?? 0) >= 2,
+        `${target} large_text (${activity.largeImageText}) must be ≥2 chars for Discord`,
       );
+      assert.ok(label.length >= 2, `${target} language label "${label}" must stay ≥2 chars`);
+      assert.equal(activity.smallImageKey, `${ICON}/cursor.png`, target);
     }
   });
 

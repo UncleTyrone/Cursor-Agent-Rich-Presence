@@ -3,11 +3,11 @@
  * and proxies it, so nothing is ever uploaded to the application — that is what
  * lets a custom `applicationId` work with zero setup. See SPEC.md §Assets.
  *
- * Icons are served from this fork via raw.githubusercontent.com (Discord's
- * image proxy is more reliable with that host than jsDelivr). At activate we
- * resolve `main`'s tip commit from GitHub and pin the URL to that SHA
- * (immutable, cacheable). Until that resolves — or if the lookup fails — we
- * fall back to `main`, then to the last SHA cached in globalState.
+ * Icons are served from this fork via jsDelivr (`cdn.jsdelivr.net/gh/...`).
+ * Discord's media proxy has been dropping raw.githubusercontent.com small_image
+ * URLs (SET_ACTIVITY succeeds with small=yes but the badge never paints). At
+ * activate we pin to `main`'s tip SHA; until that resolves we use `main` or the
+ * last SHA cached in globalState.
  */
 
 const ASSET_REPO = "UncleTyrone/Cursor-Ultimate-Rich-Presence";
@@ -112,9 +112,9 @@ const NAMES: Readonly<Record<string, string>> = {
 };
 
 function assetBase(): string {
-  // raw.githubusercontent.com is more reliable for Discord's image proxy than
-  // jsDelivr (which sometimes left the large image as Discord's "?" placeholder).
-  return `https://raw.githubusercontent.com/${ASSET_REPO}/${assetRef}/assets`;
+  // jsDelivr gh CDN — Discord's proxy has been failing silent on
+  // raw.githubusercontent.com for small_image while still accepting the payload.
+  return `https://cdn.jsdelivr.net/gh/${ASSET_REPO}@${assetRef}/assets`;
 }
 
 function url(name: string): string {

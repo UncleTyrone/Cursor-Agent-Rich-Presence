@@ -53,11 +53,12 @@ export function build(
   if (!details && !state) return null;
 
   const languageId = resolveBadgeLanguage(snapshot, config, kind, now);
-  const large = appAsset();
-  // Language mark wins when known (Agent/Claude Read/Write of .ts etc.). AI
-  // badges are the fallback when there is no file language. No AI and no
-  // language → omit rather than stack two Cursor marks.
-  const small =
+  const cursor = appAsset();
+  // Language mark wins when known; AI badge when not. Discord's IPC client has
+  // been accepting external small_image URLs (logs: small=yes) but NOT painting
+  // them — verified empty app art-asset list. Put the distinctive mark on
+  // large_image (external URLs render there) and Cursor on small.
+  const mark =
     (languageId ? assetForLanguage(languageId) : null) ?? badgeForKind(kind);
 
   const activity: Mutable<Activity> = { type: 0 };
@@ -68,26 +69,24 @@ export function build(
     activity.startTimestamp = startFor(snapshot, config, kind, now);
   }
 
-  activity.largeImageKey = large.key;
-  activity.largeImageText = large.text;
-
   const hover = kind === "claudeCode"
     ? claudeHoverText(snapshot, config)
     : kind === "cursorAi"
       ? agentHoverText(snapshot, config)
       : null;
-  if (hover) {
-    // Discord rejects 1-char large_text the same way as details/state.
-    activity.largeImageText = clampField(hover) ?? hover;
-  }
-  if (small) {
-    activity.smallImageKey = small.key;
-    // The visible lines belong to Claude during a session, so the badge hover
-    // is where what *you* have open goes. Overflow, not headline.
-    // Discord rejects small_text shorter than 2 chars (e.g. language "C") and
-    // our fallback then stripped ALL images — no badge. Pad via clampField.
-    const rawSmall = badgeHoverText(snapshot, config, kind) ?? small.text;
-    activity.smallImageText = clampField(rawSmall) ?? `${rawSmall} `;
+
+  if (mark) {
+    activity.largeImageKey = mark.key;
+    const rawLarge = hover ?? mark.text;
+    activity.largeImageText = clampField(rawLarge) ?? `${rawLarge} `;
+    // Cursor cube in the corner when we have a distinct mark on large.
+    if (mark.key !== cursor.key) {
+      activity.smallImageKey = cursor.key;
+      activity.smallImageText = "Cursor";
+    }
+  } else {
+    activity.largeImageKey = cursor.key;
+    activity.largeImageText = clampField(hover ?? cursor.text) ?? cursor.text;
   }
 
   const buttons = resolveButtons(snapshot, config);
@@ -185,23 +184,6 @@ function resolveBadgeLanguage(
   const fromEditor = snapshot.editor?.languageId ?? null;
   if (fromEditor && fromEditor !== "plaintext") return fromEditor;
   return languageIdFromFileName(snapshot.editor?.fileName ?? null);
-}
-
-/**
- * `Cursor - build.ts`: the file the user has open, which Claude lines have
- * pushed off the card. Agent already shows the tool target on line 1 — use the
- * language label there (safe for Discord). Em dash / "C++" in small_text has
- * blanked the badge via SET_ACTIVITY rejection + strip-images.
- */
-function badgeHoverText(
-  snapshot: Snapshot,
-  config: Config,
-  kind: ReturnType<typeof select>,
-): string | null {
-  if (kind !== "claudeCode") return null;
-  // Respects the same privacy rules as the visible lines, via `{file}`.
-  const file = format("{file}", snapshot, config);
-  return file ? `Cursor - ${file}` : null;
 }
 
 /** `Opus — 15.5K in / 1.2K out — 8% ctx`, or null when there's nothing to say. */

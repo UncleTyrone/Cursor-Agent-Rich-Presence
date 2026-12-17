@@ -7,9 +7,9 @@
  * airtime — but a stale Read never cycles in while a Write is live.
  *
  * Across rotation ticks, prefer a *different* status fingerprint than the
- * previous tick (verb + target). Identical headlines (e.g. sleep→sleep) with
- * a distinct write available are wasted airtime; only repeat when every live
- * op matches.
+ * previous tick (verb + target). Pace `sleep` / `Start-Sleep` never enters
+ * that pool while any real work is live — only headline them when every live
+ * op is a pace sleep.
  */
 
 import type { ActivityCategory } from "../agent/types.js";
@@ -25,9 +25,10 @@ export interface Rotatable {
 
 /**
  * `sleep` / `Start-Sleep` targets (Claude Bash + Cursor Shell). Still shown when
- * nothing better is live — never filtered out — but lose to Grep/Write/real shells.
+ * nothing better is live — but never steal focus from Grep/Write/real shells,
+ * including via fingerprint diversity rotation.
  */
-function isPaceSleepOp(op: Rotatable): boolean {
+export function isPaceSleepOp(op: Rotatable): boolean {
   const target = (op.target ?? "").trim().toLowerCase();
   if (!target) return false;
   return (
@@ -36,6 +37,13 @@ function isPaceSleepOp(op: Rotatable): boolean {
     target === "start-sleep" ||
     target.startsWith("start-sleep ")
   );
+}
+
+/** True when Discord details are a pace sleep command (Cursor or Claude). */
+export function isPaceSleepDetails(details: string): boolean {
+  const m = details.match(/ — running a command (.+)$/i);
+  if (!m?.[1]) return false;
+  return isPaceSleepOp({ id: "", since: 0, target: m[1] });
 }
 
 /** Higher = more worth showing on the Discord card. */
@@ -150,20 +158,26 @@ export function focusOperation<T extends Rotatable>(
   intervalMs: number = 5_000,
 ): T | null {
   if (operations.length === 0) return null;
-  if (operations.length === 1) return operations[0]!;
+
+  // Drop pace sleeps whenever real work is also live — otherwise fingerprint
+  // diversity rotates Write → sleep every interval (Cursor Shell + Claude Bash).
+  const nonSleep = operations.filter((op) => !isPaceSleepOp(op));
+  const ops = nonSleep.length > 0 ? nonSleep : operations;
+
+  if (ops.length === 1) return ops[0]!;
 
   const interval = Math.max(1, intervalMs);
   const step = Math.max(0, Math.floor(now / interval));
   // Bound history: fingerprint cycles are short; full-day step loops are waste.
-  const start = Math.max(0, step - Math.max(operations.length * 3, 12));
+  const start = Math.max(0, step - Math.max(ops.length * 3, 12));
 
   let prevFp: string | null = null;
   let chosen: T | null = null;
   for (let s = start; s <= step; s++) {
     const t = s * interval;
-    let pool: readonly T[] = operations;
+    let pool: readonly T[] = ops;
     if (prevFp !== null) {
-      const diverse = operations.filter((op) => statusFingerprint(op) !== prevFp);
+      const diverse = ops.filter((op) => statusFingerprint(op) !== prevFp);
       // All agents share one headline (e.g. every shell is `sleep`) → allow repeat.
       if (diverse.length > 0) pool = diverse;
     }

@@ -13,6 +13,24 @@ describe("activityRank", () => {
     assert.ok(activityRank(act("Cursor Agent — thinking")) > activityRank(act("Editing a.ts")));
     assert.ok(activityRank(act("Editing a.ts")) > activityRank(act("Idle")));
   });
+
+  it("demotes pace sleep below Write and real shells (Cursor + Claude)", () => {
+    assert.equal(activityRank(act("Cursor Agent — running a command Start-Sleep -Seconds 3")), 8);
+    assert.equal(activityRank(act("Claude Code — running a command sleep")), 8);
+    assert.equal(activityRank(act("Claude Code — running a command sleep 5")), 8);
+    assert.ok(
+      activityRank(act("Cursor Agent — writing a.ts")) >
+        activityRank(act("Cursor Agent — running a command Start-Sleep -Seconds 3")),
+    );
+    assert.ok(
+      activityRank(act("Cursor Agent — running a command npm test")) >
+        activityRank(act("Claude Code — running a command sleep")),
+    );
+    assert.ok(
+      activityRank(act("Claude Code — thinking")) >
+        activityRank(act("Claude Code — running a command sleep")),
+    );
+  });
 });
 
 describe("coalescePending", () => {
@@ -27,6 +45,26 @@ describe("coalescePending", () => {
     let state = coalescePending({ pending: undefined, deferred: undefined }, act("Cursor Agent — thinking"));
     state = coalescePending(state, act("Cursor Agent — running a command"));
     assert.equal(state.pending?.details, "Cursor Agent — running a command");
+  });
+
+  it("keeps Write latched when pace sleep arrives before flush", () => {
+    let state = coalescePending(
+      { pending: undefined, deferred: undefined },
+      act("Cursor Agent — writing sample.ts"),
+    );
+    state = coalescePending(state, act("Cursor Agent — running a command Start-Sleep -Seconds 3"));
+    assert.equal(state.pending?.details, "Cursor Agent — writing sample.ts");
+    assert.equal(state.deferred?.details, "Cursor Agent — running a command Start-Sleep -Seconds 3");
+  });
+
+  it("keeps real shell latched over Claude pace sleep", () => {
+    let state = coalescePending(
+      { pending: undefined, deferred: undefined },
+      act("Claude Code — running a command npm test"),
+    );
+    state = coalescePending(state, act("Claude Code — running a command sleep 2"));
+    assert.equal(state.pending?.details, "Claude Code — running a command npm test");
+    assert.equal(state.deferred?.details, "Claude Code — running a command sleep 2");
   });
 
   it("replaces same-tier pending with the newest", () => {

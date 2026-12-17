@@ -100,7 +100,7 @@ describe("focusOperation", () => {
     assert.equal(focusOperation([sleep], 0, 5_000)?.id, "sleep");
   });
 
-  it("THE BUG: does not rotate sleep→sleep when a file edit is also live", () => {
+  it("THE BUG: never headlines pace sleep while a write is also live", () => {
     const sleepA = {
       id: "sleep-a",
       since: 100,
@@ -113,9 +113,9 @@ describe("focusOperation", () => {
       id: "sleep-b",
       since: 101,
       category: "shell" as const,
-      tool: "Bash",
+      tool: "Shell",
       verb: "running a command",
-      target: "sleep",
+      target: "Start-Sleep -Seconds 3",
     };
     const write = {
       id: "write",
@@ -125,14 +125,43 @@ describe("focusOperation", () => {
       verb: "writing",
       target: "agent1-a.ts",
     };
-    // Tick 0: write wins on priority.
+    // Diversity must not rotate Write → sleep across ticks.
     assert.equal(focusOperation([sleepA, sleepB, write], 0, 5_000)?.id, "write");
-    // Tick 1: must leave write for something else — not the other identical sleep.
-    const t1 = focusOperation([sleepA, sleepB, write], 5_000, 5_000)!;
-    assert.notEqual(t1.id, "write");
-    assert.equal(t1.target, "sleep");
-    // Tick 2: back to fresh info (the write), not the other sleep.
+    assert.equal(focusOperation([sleepA, sleepB, write], 5_000, 5_000)?.id, "write");
     assert.equal(focusOperation([sleepA, sleepB, write], 10_000, 5_000)?.id, "write");
+  });
+
+  it("rotates distinct real shells and never lands on concurrent sleep", () => {
+    const sleep = {
+      id: "sleep",
+      since: 100,
+      category: "shell" as const,
+      tool: "Bash",
+      verb: "running a command",
+      target: "sleep",
+    };
+    const npm = {
+      id: "npm",
+      since: 100,
+      category: "shell" as const,
+      tool: "Shell",
+      verb: "running a command",
+      target: "npm test",
+    };
+    const yarn = {
+      id: "yarn",
+      since: 100,
+      category: "shell" as const,
+      tool: "Shell",
+      verb: "running a command",
+      target: "yarn test",
+    };
+    const ids = [0, 5_000, 10_000, 15_000].map(
+      (t) => focusOperation([sleep, npm, yarn], t, 5_000)?.id,
+    );
+    assert.ok(ids.every((id) => id === "npm" || id === "yarn"));
+    assert.ok(ids.includes("npm"));
+    assert.ok(ids.includes("yarn"));
   });
 
   it("may repeat sleep when every live agent is sleeping", () => {

@@ -1,4 +1,5 @@
 import type { Activity } from "./build.js";
+import { isPaceSleepDetails } from "./rotate.js";
 
 /**
  * Discord still drops updates that arrive too fast. We coalesce — but "latest
@@ -12,6 +13,8 @@ export const RATE_LIMIT_MS = 3_000;
 export function activityRank(activity: Activity | null): number {
   if (activity === null) return 0;
   const details = (activity.details ?? "").toLowerCase();
+  // Pace sleep is filler between tools — never latch over Write/real shells.
+  if (isPaceSleepDetails(details)) return 8;
   // Agent/Claude tool lines use an em dash before the verb ("Cursor Agent — writing x").
   if (
     / — (writing|editing|running a command|reading|searching|looking for|using mcp|updating the plan|asking a question|using a skill|delegating(?: to a subagent)?)\b/.test(

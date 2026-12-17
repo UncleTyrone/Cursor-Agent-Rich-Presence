@@ -21,6 +21,16 @@ describe("languageIdFromFileName", () => {
     assert.equal(languageIdFromFileName("styles.CSS"), "css");
     assert.equal(languageIdFromFileName("Dockerfile"), "dockerfile");
     assert.equal(languageIdFromFileName("Start-Sleep"), null);
+    assert.equal(languageIdFromFileName("sample.kt"), "kotlin");
+    assert.equal(languageIdFromFileName("sample.c"), "c");
+  });
+});
+
+describe("discordAssetLabel / C language", () => {
+  it("THE BUG: C label is ≥2 chars so Discord accepts small_text", () => {
+    assert.equal(assetForLanguage("c").text.length >= 2, true);
+    assert.equal(assetForLanguage("c").text.trim(), "C");
+    assert.equal(assetForLanguage("kotlin").text, "Kotlin");
   });
 });
 

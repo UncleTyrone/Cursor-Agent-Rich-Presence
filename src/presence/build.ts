@@ -76,12 +76,18 @@ export function build(
     : kind === "cursorAi"
       ? agentHoverText(snapshot, config)
       : null;
-  if (hover) activity.largeImageText = hover;
+  if (hover) {
+    // Discord rejects 1-char large_text the same way as details/state.
+    activity.largeImageText = clampField(hover) ?? hover;
+  }
   if (small) {
     activity.smallImageKey = small.key;
     // The visible lines belong to Claude during a session, so the badge hover
     // is where what *you* have open goes. Overflow, not headline.
-    activity.smallImageText = badgeHoverText(snapshot, config, kind) ?? small.text;
+    // Discord rejects small_text shorter than 2 chars (e.g. language "C") and
+    // our fallback then stripped ALL images — no badge. Pad via clampField.
+    const rawSmall = badgeHoverText(snapshot, config, kind) ?? small.text;
+    activity.smallImageText = clampField(rawSmall) ?? `${rawSmall} `;
   }
 
   const buttons = resolveButtons(snapshot, config);

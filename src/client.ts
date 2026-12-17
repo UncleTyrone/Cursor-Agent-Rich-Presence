@@ -1,13 +1,13 @@
 import * as vscode from "vscode";
 import { Client } from "@xhayper/discord-rpc";
 import type { Activity } from "./presence/build.js";
-import { stripActivityImages } from "./presence/activityImages.js";
+import { padShortImageTexts, stripActivityImages } from "./presence/activityImages.js";
 import { coalescePending, RATE_LIMIT_MS } from "./presence/coalesce.js";
 import { log } from "./log.js";
 
 export type ConnectionState = "connecting" | "connected" | "disconnected";
 
-export { stripActivityImages } from "./presence/activityImages.js";
+export { padShortImageTexts, stripActivityImages } from "./presence/activityImages.js";
 
 /**
  * Coalesce SET_ACTIVITY. Discord historically ignored updates faster than
@@ -263,8 +263,9 @@ export class DiscordClient implements vscode.Disposable {
   }
 
   /**
-   * Discord sometimes rejects activities whose small/large image URLs fail to
-   * proxy. Retry once without images so the writing/thinking lines still show.
+   * Discord rejects 1-char small_text/large_text and sometimes rejects asset
+   * URLs. Prefer fixing hover text (keeps the language badge) before stripping
+   * images — stripping was wiping the badge entirely on "C" / short labels.
    */
   private async setActivityOrFallback(
     client: Client,
@@ -275,11 +276,21 @@ export class DiscordClient implements vscode.Disposable {
       log.debug(`presence set: ${activity.details ?? ""} / ${activity.state ?? ""}`);
       return;
     } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      const padded = padShortImageTexts(activity);
+      if (activityHash(padded) !== activityHash(activity)) {
+        try {
+          await client.user?.setActivity(padded as never);
+          this.lastSentHash = activityHash(padded);
+          log.warn(`presence set failed (${msg}); retried with padded image text`);
+          return;
+        } catch {
+          // fall through to strip images
+        }
+      }
       const stripped = stripActivityImages(activity);
       if (activityHash(stripped) === activityHash(activity)) throw error;
-      log.warn(
-        `presence set failed (${error instanceof Error ? error.message : String(error)}); retrying without images`,
-      );
+      log.warn(`presence set failed (${msg}); retrying without images`);
       await client.user?.setActivity(stripped as never);
       this.lastSentHash = activityHash(stripped);
       log.debug(

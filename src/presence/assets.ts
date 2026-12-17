@@ -66,10 +66,21 @@ const ICONS: Readonly<Record<string, string>> = {
 const NAMES: Readonly<Record<string, string>> = {
   // Anything whose capitalisation isn't just "first letter up" needs to be here
   // — `capitalise("typescript")` yields "Typescript", which looks like a typo.
+  // Discord rejects small_text shorter than 2 characters — never use a lone "C".
   typescript: "TypeScript",
   javascript: "JavaScript",
   typescriptreact: "TypeScript React",
   javascriptreact: "JavaScript React",
+  python: "Python",
+  rust: "Rust",
+  go: "Go",
+  java: "Java",
+  kotlin: "Kotlin",
+  swift: "Swift",
+  c: "C ",
+  cpp: "C++",
+  csharp: "C#",
+  ruby: "Ruby",
   php: "PHP",
   html: "HTML",
   css: "CSS",
@@ -77,6 +88,7 @@ const NAMES: Readonly<Record<string, string>> = {
   json: "JSON",
   yaml: "YAML",
   toml: "TOML",
+  markdown: "Markdown",
   sql: "SQL",
   xml: "XML",
   latex: "LaTeX",
@@ -86,9 +98,13 @@ const NAMES: Readonly<Record<string, string>> = {
   fsharp: "F#",
   restructuredtext: "reStructuredText",
   vue: "Vue",
+  svelte: "Svelte",
+  scala: "Scala",
+  lua: "Lua",
+  dart: "Dart",
+  elixir: "Elixir",
+  haskell: "Haskell",
   git: "Git",
-  cpp: "C++",
-  csharp: "C#",
   shellscript: "Shell",
   jsonc: "JSON with comments",
 };
@@ -158,8 +174,19 @@ export function resetAssetRefForTests(): void {
 export function assetForLanguage(languageId: string | null): Asset {
   if (!languageId) return { key: url("file"), text: "Idle" };
   const icon = ICONS[languageId] ?? "file";
-  const text = NAMES[languageId] ?? capitalise(languageId);
+  const text = discordAssetLabel(NAMES[languageId] ?? capitalise(languageId));
   return { key: url(icon), text };
+}
+
+/**
+ * Discord SET_ACTIVITY rejects `small_text` / `large_text` under 2 characters.
+ * A lone "C" (from languageId `c`) used to blank the whole badge via our
+ * strip-images fallback.
+ */
+export function discordAssetLabel(label: string): string {
+  const trimmed = label.trim();
+  if (trimmed.length === 0) return "File";
+  return trimmed.length === 1 ? `${trimmed} ` : trimmed;
 }
 
 /**

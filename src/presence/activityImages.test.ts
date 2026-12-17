@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { Activity } from "./build.js";
-import { stripActivityImages } from "./activityImages.js";
+import { padShortImageTexts, stripActivityImages } from "./activityImages.js";
 
 const clientSrc = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "..", "client.ts"),
@@ -30,6 +30,20 @@ describe("stripActivityImages", () => {
   });
 });
 
+describe("padShortImageTexts", () => {
+  it("THE BUG: pads 1-char small_text so Discord keeps the language badge", () => {
+    const activity: Activity = {
+      type: 0,
+      details: "Cursor Agent — writing sample.c",
+      smallImageKey: "https://example/c.png",
+      smallImageText: "C",
+    };
+    const padded = padShortImageTexts(activity);
+    assert.equal(padded.smallImageText, "C ");
+    assert.equal(padded.smallImageKey, activity.smallImageKey);
+  });
+});
+
 describe("THE BUG: setActivity rejection must not wipe presence", () => {
   it("send() catch keeps the connection — does not call handleDrop", () => {
     // Prior bug: catch { this.handleDrop(...) } disconnected Discord on a bad
@@ -51,5 +65,10 @@ describe("THE BUG: setActivity rejection must not wipe presence", () => {
     assert.match(clientSrc, /setActivityOrFallback/);
     assert.match(clientSrc, /retrying without images/);
     assert.match(clientSrc, /stripActivityImages/);
+  });
+
+  it("pads short image text before stripping images", () => {
+    assert.match(clientSrc, /padShortImageTexts/);
+    assert.match(clientSrc, /retried with padded image text/);
   });
 });

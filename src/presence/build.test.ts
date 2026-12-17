@@ -362,6 +362,38 @@ describe("other states", () => {
     }
   });
 
+  it("THE BUG: sample.c / sample.kt keep a Discord-legal small_text (≥2 chars)", () => {
+    // No editor file → badge hover falls through to the language label ("C" was
+    // 1 char and Discord rejected the whole SET_ACTIVITY, wiping the badge).
+    for (const [target, icon, label] of [
+      ["sample.c", "c", "C "],
+      ["sample.kt", "kotlin", "Kotlin"],
+    ] as const) {
+      const s = snapshot({
+        editor: null,
+        cursorHooksInstalled: true,
+        cursorAgentLive: agentLive({
+          operations: [
+            agentOp({
+              id: `a:${icon}`,
+              tool: "Write",
+              verb: "writing",
+              category: "write",
+              target,
+            }),
+          ],
+        }),
+      });
+      const activity = build(s, config)!;
+      assert.equal(activity.smallImageKey, `${ICON}/${icon}.png`, target);
+      assert.equal(activity.smallImageText, label, target);
+      assert.ok(
+        (activity.smallImageText?.length ?? 0) >= 2,
+        `${target} small_text must be ≥2 chars for Discord`,
+      );
+    }
+  });
+
   it("THE BUG: Agent large-image hover is Model: … only (no hooks / agents)", () => {
     const s = snapshot({
       editor: editor(),

@@ -1,7 +1,7 @@
 # Architecture — Cursor Discord Rich Presence
 
 Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
-Package id `cursor-discord-rich-presence`; settings namespace `cursorDiscordRichPresence.*`.
+Package id `agent-live-presence` (Marketplace slug — no `cursor`/`discord` tokens); display name Cursor Discord Rich Presence; settings `cursorDiscordRichPresence.*`.
 
 ## Data flow
 

@@ -2,7 +2,7 @@
 
 First public UncleTyrone line through **0.2.4**. Fork of [emd5953/cursor2discord](https://github.com/emd5953/cursor2discord).
 
-**Marketplace id:** `UncleTyrone.cursor-discord-rich-presence`  
+**Marketplace id:** `UncleTyrone.agent-live-presence`  
 **Display name:** Cursor Discord Rich Presence  
 **Settings:** `cursorDiscordRichPresence.*`  
 **Unified version:** extension + Claude plugin both at `0.2.4`
@@ -14,7 +14,7 @@ First public UncleTyrone line through **0.2.4**. Fork of [emd5953/cursor2discord
 ### Branding
 
 - Product name **Cursor Discord Rich Presence** (publisher `UncleTyrone`)
-- Extension id `UncleTyrone.cursor-discord-rich-presence`; settings `cursorDiscordRichPresence.*`
+- Extension id `UncleTyrone.agent-live-presence` (Marketplace forbids `cursor` / `discord` in the package slug); settings `cursorDiscordRichPresence.*`
 - Claude Code marketplace / plugin path: `UncleTyrone/Cursor-Discord-Rich-Presence` (plugin id `cursor-discord-rich-presence`)
 - Bundled Discord application ID for this fork (override with `cursorDiscordRichPresence.applicationId`)
 - Added `homepage` and `bugs` metadata; VSIX no longer ships hook tests or `SPEC.md`
@@ -83,10 +83,10 @@ First public UncleTyrone line through **0.2.4**. Fork of [emd5953/cursor2discord
 ## Install
 
 ```bash
-cursor --install-extension UncleTyrone.cursor-discord-rich-presence
+cursor --install-extension UncleTyrone.agent-live-presence
 ```
 
-Or local VSIX: `npm run package` → install `cursor-discord-rich-presence-0.2.4.vsix`.
+Or local VSIX: `npm run package` → install `agent-live-presence-0.2.4.vsix`.
 
 Claude companion:
 

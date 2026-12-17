@@ -72,7 +72,7 @@ inspectable, and survives both processes.
 
 ### Sidecar
 
-`~/.claude/cursor-ultimate-rich-presence/sessions/<session_id>.json`, rewritten atomically (temp + rename).
+`~/.claude/cursor-discord-rich-presence/sessions/<session_id>.json`, rewritten atomically (temp + rename).
 
 ```ts
 interface SessionSidecar {
@@ -106,11 +106,11 @@ merges into the existing file rather than replacing it.
 
 ### Plugin
 
-A `plugins/cursor-ultimate-rich-presence/` directory in this repo, installable as
-`/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence` then `/plugin install cursor-ultimate-rich-presence`.
+A `plugins/cursor-discord-rich-presence/` directory in this repo, installable as
+`/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence` then `/plugin install cursor-discord-rich-presence`.
 
 ```
-plugins/cursor-ultimate-rich-presence/
+plugins/cursor-discord-rich-presence/
 ├── .claude-plugin/plugin.json
 ├── hooks/hooks.json
 ├── bin/bridge.mjs
@@ -150,14 +150,14 @@ finished turn.
 
 ### Token opt-in
 
-`skills/enable-tokens/SKILL.md` is a namespaced skill, `/cursor-ultimate-rich-presence:enable-tokens`. It
+`skills/enable-tokens/SKILL.md` is a namespaced skill, `/cursor-discord-rich-presence:enable-tokens`. It
 instructs Claude to run the built-in `/statusline` flow so that the generated script also
 pipes its stdin through `bridge.mjs statusline`, preserving any status line the user already
 has. The user sees and approves the settings edit; `/statusline delete` reverses it.
 
 Nothing in this project writes `~/.claude/settings.json`.
 
-The status line runs a *copy* of `bridge.mjs` at `~/.claude/cursor-ultimate-rich-presence/bridge.mjs`,
+The status line runs a *copy* of `bridge.mjs` at `~/.claude/cursor-discord-rich-presence/bridge.mjs`,
 because `${CLAUDE_PLUGIN_ROOT}` is undefined in that context and the plugin's own cache
 directory is versioned, so neither is a stable path to write into a settings file. A copy
 taken once and never refreshed is a fork, and a silent one: it goes on exiting 0 and
@@ -198,9 +198,9 @@ remains the fallback and the two are reconciled in the store, not in the presenc
 ### Config additions
 
 ```jsonc
-"cursorUltimateRichPresence.claudeCode.liveActivity": true,      // use the sidecar when present
-"cursorUltimateRichPresence.claudeCode.showTokens": true,
-"cursorUltimateRichPresence.claudeCode.bridgeInstalled": false   // set by the installer, not by hand
+"cursorDiscordRichPresence.claudeCode.liveActivity": true,      // use the sidecar when present
+"cursorDiscordRichPresence.claudeCode.showTokens": true,
+"cursorDiscordRichPresence.claudeCode.bridgeInstalled": false   // set by the installer, not by hand
 ```
 
 New template variables, usable in any template: `{tool}` `{target}` `{sessionTitle}`
@@ -229,13 +229,13 @@ On first detection of a Claude Code session with no sidecar, one non-modal notif
 
 ```
 /plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
-/plugin install cursor-ultimate-rich-presence          → tool, file, duration, model
-/cursor-ultimate-rich-presence:enable-tokens           → adds tokens and session title
+/plugin install cursor-discord-rich-presence          → tool, file, duration, model
+/cursor-discord-rich-presence:enable-tokens           → adds tokens and session title
 ```
 
 `Never` sets `liveActivity: false`. Declining leaves M3's boolean intact.
 
-Uninstall is Claude Code's own: `/plugin uninstall cursor-ultimate-rich-presence` and `/statusline delete`.
+Uninstall is Claude Code's own: `/plugin uninstall cursor-discord-rich-presence` and `/statusline delete`.
 There is nothing for this extension to reverse, because there is nothing it wrote.
 
 ## Behavior

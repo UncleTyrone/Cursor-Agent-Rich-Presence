@@ -16,7 +16,7 @@ import {
 const bridgePath = fileURLToPath(new URL("./bridge.mjs", import.meta.url));
 
 const dir = mkdtempSync(join(tmpdir(), "c2d-agent-"));
-process.env.CURSOR_ULTIMATE_RP_STATE_DIR = dir;
+process.env.CURSOR_DISCORD_RP_STATE_DIR = dir;
 
 after(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -280,7 +280,7 @@ describe("cursor agent bridge", () => {
     const result = spawnSync(process.execPath, [bridgePath], {
       input: payload,
       encoding: "utf8",
-      env: { ...process.env, CURSOR_ULTIMATE_RP_STATE_DIR: dir },
+      env: { ...process.env, CURSOR_DISCORD_RP_STATE_DIR: dir },
     });
     assert.equal(result.status, 0, result.stderr || result.stdout);
     assert.ok(result.stdout.includes('"permission":"allow"'));

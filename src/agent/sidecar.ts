@@ -38,10 +38,14 @@ export interface AgentSidecar {
 
 export function agentSessionsDir(override?: string): string {
   if (override) return override;
+  if (process.env.CURSOR_DISCORD_RP_STATE_DIR) {
+    return path.join(process.env.CURSOR_DISCORD_RP_STATE_DIR, "agent-sessions");
+  }
+  // Legacy env from Cursor Ultimate Rich Presence builds.
   if (process.env.CURSOR_ULTIMATE_RP_STATE_DIR) {
     return path.join(process.env.CURSOR_ULTIMATE_RP_STATE_DIR, "agent-sessions");
   }
-  return path.join(os.homedir(), ".cursor", "cursor-ultimate-rich-presence", "agent-sessions");
+  return path.join(os.homedir(), ".cursor", "cursor-discord-rich-presence", "agent-sessions");
 }
 
 export function parseAgentSidecar(raw: unknown): AgentSidecar | null {

@@ -112,7 +112,7 @@ def fetch(url: str) -> bytes:
     # `www.cursor.com` 308s to the apex, and python's redirect handler does not
     # follow 308 before 3.11 — hence the apex host in CURSOR_ICON rather than
     # the one a browser lands on.
-    request = urllib.request.Request(url, headers={"User-Agent": "cursor-ultimate-rich-presence-assets"})
+    request = urllib.request.Request(url, headers={"User-Agent": "cursor-discord-rich-presence-assets"})
     with urllib.request.urlopen(request, timeout=30) as response:
         return response.read()
 

@@ -41,7 +41,7 @@ STATES = [
         "add rate limiting · 15.5K in / 1.2K out · 8% ctx",
         4,
     ),
-    ("cursor", None, "Idle", "in Cursor Ultimate Rich Presence", 2),
+    ("cursor", None, "Idle", "in Cursor Discord Rich Presence", 2),
 ]
 
 

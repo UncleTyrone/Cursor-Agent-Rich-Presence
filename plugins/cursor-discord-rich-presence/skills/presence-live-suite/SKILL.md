@@ -1,6 +1,6 @@
 ---
 description: >-
-  Run the Discord Ultimate Rich Presence live test suite for Claude Code
+  Run the Cursor Discord Rich Presence live test suite for Claude Code
   (every language, Phase A then B then parallel Phase C at the end). Use when
   the user says run the test suite, run the suite, live suite, presence suite,
   language suite, or asks to verify Claude Discord rich presence.

@@ -1,4 +1,4 @@
-# Cursor Ultimate Rich Presence
+# Cursor Discord Rich Presence
 
 Discord Rich Presence for [Cursor](https://cursor.com) that knows what your agents are doing.
 
@@ -15,25 +15,25 @@ Other presence extensions work in Cursor, but report it as "VS Code" and are bli
 two things a Cursor user actually spends the day doing: driving **Cursor Agent**, and
 running **Claude Code**.
 
-**Marketplace id:** `UncleTyrone.agent-live-presence`  
-**Settings:** `cursorUltimateRichPresence.*`
+**Marketplace id:** `UncleTyrone.cursor-discord-rich-presence`  
+**Settings:** `cursorDiscordRichPresence.*`
 
 ## Install
 
-Search **Cursor Ultimate Rich Presence** in Cursor's extensions panel, or:
+Search **Cursor Discord Rich Presence** in Cursor's extensions panel, or:
 
 ```bash
-cursor --install-extension UncleTyrone.agent-live-presence
+cursor --install-extension UncleTyrone.cursor-discord-rich-presence
 ```
 
 If your build can't reach the marketplace, download the `.vsix` from
 [Releases](https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence/releases) and use
-`cursor --install-extension agent-live-presence-*.vsix`, or the extensions panel's
+`cursor --install-extension cursor-discord-rich-presence-*.vsix`, or the extensions panel's
 `…` → **Install from VSIX**. Local builds: `npm run package` then install the VSIX.
 
 Then reload the window. Icons use Discord Rich Presence Art Assets on the bundled
 application — no Discord developer-portal upload for the default app ID. Override with
-`cursorUltimateRichPresence.applicationId` only if you bring your own app (and upload
+`cursorDiscordRichPresence.applicationId` only if you bring your own app (and upload
 matching asset keys).
 
 The one requirement is the **Discord desktop app, running**. Presence travels over a local
@@ -57,7 +57,7 @@ the kill switch.
 cannot drift from what the extension sends without a test failing first.</sub>
 
 Default priority: **Claude Code → Cursor Agent → editing → idle**
-(`cursorUltimateRichPresence.priority`).
+(`cursorDiscordRichPresence.priority`).
 
 The large image is always the **Cursor** mark, so the card reads as Cursor at a glance.
 The badge under it is the **language** when Agent/Claude is touching a file, or
@@ -70,9 +70,9 @@ sets `party.size` when more than one agent is visible (`2 agents`, `3 agents`, �
 
 ### Cursor Agent hooks
 
-On activate (when `cursorUltimateRichPresence.cursorAgentHooks` is true), the extension
+On activate (when `cursorDiscordRichPresence.cursorAgentHooks` is true), the extension
 reconciles observe-only entries into `~/.cursor/hooks.json` and copies the bridge to
-`~/.cursor/cursor-ultimate-rich-presence/agent-bridge.mjs`. Foreign hooks are preserved;
+`~/.cursor/cursor-discord-rich-presence/agent-bridge.mjs`. Foreign hooks are preserved;
 turning the setting off removes only ours. Requires **Node on PATH**.
 
 The heuristic “AI editing” fallback runs only when hooks are **not** installed, so it
@@ -88,17 +88,17 @@ Inside Claude Code:
 
 ```
 /plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
-/plugin install cursor-ultimate-rich-presence
+/plugin install cursor-discord-rich-presence
 ```
 
 That gives you the tool, the file, the model and an accurate session timer. It adds hooks
 that live inside the plugin and **does not touch your `~/.claude/settings.json`**. Remove it
-with `/plugin uninstall cursor-ultimate-rich-presence`.
+with `/plugin uninstall cursor-discord-rich-presence`.
 
 For tokens and context usage, additionally run:
 
 ```
-/cursor-ultimate-rich-presence:enable-tokens
+/cursor-discord-rich-presence:enable-tokens
 ```
 
 Tokens are the one thing hooks cannot see — Claude Code only exposes them to a `statusLine`
@@ -114,7 +114,7 @@ explicit skill). The IDE/panel path uses the same plugin sidecars as the CLI.
 
 This broadcasts screen contents to a chat server, so the settings assume you care.
 
-| `cursorUltimateRichPresence.privacy.mode` | Shows |
+| `cursorDiscordRichPresence.privacy.mode` | Shows |
 |---|---|
 | `full` (default) | file names, workspace, git branch |
 | `hideFileNames` | language only |
@@ -125,7 +125,7 @@ This broadcasts screen contents to a chat server, so the settings assume you car
   connection is opened at all.
 - `privacy.ignoredFiles` — file names never shown. Defaults to
   `**/.env`, `**/.env.*`, `**/*.pem`, `**/*.key`.
-- Per-activity toggles under `cursorUltimateRichPresence.activity.*` (shell, read, write,
+- Per-activity toggles under `cursorDiscordRichPresence.activity.*` (shell, read, write,
   search, mcp, task, tab, thinking, other, model, tokens, workspace, file, git).
 - Even in `full`, command argv is sanitized (no env assignments / credential-shaped
   fragments).
@@ -156,7 +156,7 @@ With the Claude Code plugin: `{claudeActivity}` `{claudeOpsSummary}` `{tool}` `{
   latched through the coalesce window; short Write/Read/Grep are held so they still reach
   Discord. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 - **Cursor Agent without hooks** is inference only — a generic “working” state for
-  high-confidence edit bursts. Prefer hooks (`cursorUltimateRichPresence.cursorAgentHooks`).
+  high-confidence edit bursts. Prefer hooks (`cursorDiscordRichPresence.cursorAgentHooks`).
 - **Claude live detail needs the companion plugin** for tool/file/tokens; the IDE panel
   needs it for any Claude presence (locks alone are not a session signal).
 - **Cloud Agents** — this fork installs **user** hooks; project-only hooks may not run in
@@ -170,7 +170,7 @@ npm install
 npm run test:all          # typecheck + unit + scenarios (no Cursor install)
 npm run sim -- --scenario cursor-agent-parallel
 npm run typecheck
-npm run package           # → agent-live-presence-<version>.vsix
+npm run package           # → cursor-discord-rich-presence-<version>.vsix
 ```
 
 Design decisions are recorded in [SPEC.md](SPEC.md) and
@@ -199,7 +199,7 @@ Bump versions by hand, then tag to match:
 
 ```bash
 npm version patch --no-git-tag-version   # package.json
-# plugins/cursor-ultimate-rich-presence/.claude-plugin/plugin.json  → "version"
+# plugins/cursor-discord-rich-presence/.claude-plugin/plugin.json  → "version"
 git commit -am "…"
 git tag -a v0.2.4 -m v0.2.4              # -a matters: --follow-tags skips lightweight tags
 git push --follow-tags

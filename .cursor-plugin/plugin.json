@@ -1,5 +1,5 @@
 {
-  "name": "agent-live-presence",
+  "name": "cursor-discord-rich-presence",
   "version": "0.2.4",
   "description": "Discord Rich Presence for Cursor — editing, Cursor Agent hooks, and Claude Code live activity with parallel-agent rotation. Includes the presence-live-suite skill for end-to-end Discord badge testing.",
   "author": {

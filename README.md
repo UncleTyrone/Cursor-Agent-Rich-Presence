@@ -15,7 +15,7 @@ Other presence extensions work in Cursor, but report it as "VS Code" and are bli
 two things a Cursor user actually spends the day doing: driving **Cursor Agent**, and
 running **Claude Code**.
 
-**Marketplace id:** `UncleTyrone.agent-live-presence` (slug avoids Marketplace bans on `discord` in the package id)  
+**Marketplace id:** `UncleTyrone.agent-live-presence` (slug avoids Marketplace bans in the package id)  
 **Display name:** Cursor Agent Rich Presence  
 **Settings:** `cursorAgentRichPresence.*`
 

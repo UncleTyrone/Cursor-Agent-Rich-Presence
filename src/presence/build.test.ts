@@ -291,9 +291,8 @@ describe("other states", () => {
     const activity = build(s, config)!;
     assert.equal(activity.details, "Cursor Agent — working");
     assert.equal(activity.largeImageText, "heuristic");
-    // Same plate/cube as large image; sparkles only on the Agent badge.
     assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
-    assert.equal(activity.smallImageKey, `${ICON}/cursor-ai.png`);
+    assert.equal(activity.smallImageKey, `${ICON}/typescript.png`);
   });
 
   it("keeps Cursor Agent elapsed timer on Cursor boot under parallel rotation", () => {

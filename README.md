@@ -27,7 +27,7 @@ cursor --install-extension UncleTyrone.cursor-discord-rich-presence
 ```
 
 If your build can't reach the marketplace, download the `.vsix` from
-[Releases](https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence/releases) and use
+[Releases](https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence/releases) and use
 `cursor --install-extension cursor-discord-rich-presence-*.vsix`, or the extensions panel's
 `…` → **Install from VSIX**. Local builds: `npm run package` then install the VSIX.
 
@@ -87,7 +87,7 @@ the session title and token usage, install the companion Claude Code plugin.
 Inside Claude Code:
 
 ```
-/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
+/plugin marketplace add UncleTyrone/Cursor-Discord-Rich-Presence
 /plugin install cursor-discord-rich-presence
 ```
 

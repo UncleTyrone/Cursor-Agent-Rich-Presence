@@ -27,7 +27,7 @@ Run these inside Claude Code, in any session.
 
 ## 1. Add the marketplace
 
-    /plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
+    /plugin marketplace add UncleTyrone/Cursor-Discord-Rich-Presence
 
 ## 2. Install the plugin
 

@@ -107,7 +107,7 @@ merges into the existing file rather than replacing it.
 ### Plugin
 
 A `plugins/cursor-discord-rich-presence/` directory in this repo, installable as
-`/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence` then `/plugin install cursor-discord-rich-presence`.
+`/plugin marketplace add UncleTyrone/Cursor-Discord-Rich-Presence` then `/plugin install cursor-discord-rich-presence`.
 
 ```
 plugins/cursor-discord-rich-presence/
@@ -228,7 +228,7 @@ On first detection of a Claude Code session with no sidecar, one non-modal notif
 `Show me how` opens a walkthrough with two copyable commands, not an automated write:
 
 ```
-/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
+/plugin marketplace add UncleTyrone/Cursor-Discord-Rich-Presence
 /plugin install cursor-discord-rich-presence          → tool, file, duration, model
 /cursor-discord-rich-presence:enable-tokens           → adds tokens and session title
 ```

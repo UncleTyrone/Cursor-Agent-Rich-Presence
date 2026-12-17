@@ -23,13 +23,13 @@
   "activationEvents": [
     "onStartupFinished"
   ],
-  "homepage": "https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence",
+  "homepage": "https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence",
   "bugs": {
-    "url": "https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence/issues"
+    "url": "https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence.git"
+    "url": "https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence.git"
   },
   "extensionKind": [
     "ui"

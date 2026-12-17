@@ -7,7 +7,7 @@ First public UncleTyrone line through **0.2.4**. Fork of [emd5953/cursor2discord
 **Settings:** `cursorDiscordRichPresence.*`  
 **Unified version:** extension + Claude plugin both at `0.2.4`
 
-**Full Changelog**: https://github.com/UncleTyrone/Cursor-Ultimate-Rich-Presence/compare/v0.1.5...v0.2.4
+**Full Changelog**: https://github.com/UncleTyrone/Cursor-Discord-Rich-Presence/compare/v0.1.5...v0.2.4
 
 ## What's new
 
@@ -15,7 +15,7 @@ First public UncleTyrone line through **0.2.4**. Fork of [emd5953/cursor2discord
 
 - Product name **Cursor Discord Rich Presence** (publisher `UncleTyrone`)
 - Extension id `UncleTyrone.cursor-discord-rich-presence`; settings `cursorDiscordRichPresence.*`
-- Claude Code marketplace / plugin path: `UncleTyrone/Cursor-Ultimate-Rich-Presence` (plugin id `cursor-discord-rich-presence`)
+- Claude Code marketplace / plugin path: `UncleTyrone/Cursor-Discord-Rich-Presence` (plugin id `cursor-discord-rich-presence`)
 - Bundled Discord application ID for this fork (override with `cursorDiscordRichPresence.applicationId`)
 - Added `homepage` and `bugs` metadata; VSIX no longer ships hook tests or `SPEC.md`
 - Updated product icon / Cursor mark assets for Discord’s circular crop
@@ -91,6 +91,6 @@ Or local VSIX: `npm run package` → install `cursor-discord-rich-presence-0.2.4
 Claude companion:
 
 ```
-/plugin marketplace add UncleTyrone/Cursor-Ultimate-Rich-Presence
+/plugin marketplace add UncleTyrone/Cursor-Discord-Rich-Presence
 /plugin install cursor-discord-rich-presence
 ```

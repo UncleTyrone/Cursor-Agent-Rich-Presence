@@ -10,5 +10,5 @@
 
 ## Resolved (shipped)
 
-- **Asset CDN** — icons load from this fork on jsDelivr. At activate the extension resolves `main`'s tip commit via the GitHub API and pins the CDN URL to that SHA (cached in globalState; falls back to `@main` if the lookup fails). No manual ref bumps.
+- **Asset CDN** — icons load from this fork on raw.githubusercontent.com. At activate the extension resolves `main`'s tip commit via the GitHub API and pins the URL to that SHA (cached in globalState; falls back to `main` if the lookup fails). No manual ref bumps.
 - **Default Discord application ID** — ships as Cursor Ultimate Rich Presence (`DEFAULT_APPLICATION_ID` in `src/constants.ts`). Override with `cursorUltimateRichPresence.applicationId` only if you want your own app.

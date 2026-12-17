@@ -3,10 +3,11 @@
  * and proxies it, so nothing is ever uploaded to the application — that is what
  * lets a custom `applicationId` work with zero setup. See SPEC.md §Assets.
  *
- * Icons are served from this fork via jsDelivr. At activate we resolve `main`'s
- * tip commit from GitHub and pin the CDN URL to that SHA (immutable, cacheable).
- * Until that resolves — or if the lookup fails — we fall back to `@main`, then
- * to the last SHA cached in globalState from a previous session.
+ * Icons are served from this fork via raw.githubusercontent.com (Discord's
+ * image proxy is more reliable with that host than jsDelivr). At activate we
+ * resolve `main`'s tip commit from GitHub and pin the URL to that SHA
+ * (immutable, cacheable). Until that resolves — or if the lookup fails — we
+ * fall back to `main`, then to the last SHA cached in globalState.
  */
 
 const ASSET_REPO = "UncleTyrone/Cursor-Ultimate-Rich-Presence";
@@ -93,14 +94,16 @@ const NAMES: Readonly<Record<string, string>> = {
 };
 
 function assetBase(): string {
-  return `https://cdn.jsdelivr.net/gh/${ASSET_REPO}@${assetRef}/assets`;
+  // raw.githubusercontent.com is more reliable for Discord's image proxy than
+  // jsDelivr (which sometimes left the large image as Discord's "?" placeholder).
+  return `https://raw.githubusercontent.com/${ASSET_REPO}/${assetRef}/assets`;
 }
 
 function url(name: string): string {
   return `${assetBase()}/${name}.png`;
 }
 
-/** Current jsDelivr ref (`main` or a 40-char commit SHA). */
+/** Current asset ref (`main` or a 40-char commit SHA). */
 export function currentAssetRef(): string {
   return assetRef;
 }
@@ -114,8 +117,8 @@ export function seedAssetRef(cached: string | undefined): void {
 }
 
 /**
- * Resolve `main`'s tip commit and pin jsDelivr to that SHA.
- * On failure, keeps the seeded/cached SHA or `@main`.
+ * Resolve `main`'s tip commit and pin assets to that SHA.
+ * On failure, keeps the seeded/cached SHA or `main`.
  */
 export async function refreshAssetRef(options?: {
   readonly fetchImpl?: typeof fetch;

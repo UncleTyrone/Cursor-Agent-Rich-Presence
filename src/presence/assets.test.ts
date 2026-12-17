@@ -15,14 +15,20 @@ afterEach(() => {
 describe("asset CDN ref", () => {
   it("defaults to floating main until a commit is resolved", () => {
     assert.equal(currentAssetRef(), "main");
-    assert.match(assetForLanguage("typescript").key, /@main\/assets\/typescript\.png$/);
+    assert.match(
+      assetForLanguage("typescript").key,
+      /raw\.githubusercontent\.com\/.+\/main\/assets\/typescript\.png$/,
+    );
   });
 
   it("seeds from a cached SHA immediately", () => {
     const sha = "a".repeat(40);
     seedAssetRef(sha);
     assert.equal(currentAssetRef(), sha);
-    assert.match(assetForLanguage("file").key, new RegExp(`@${sha}/assets/file\\.png$`));
+    assert.match(
+      assetForLanguage("file").key,
+      new RegExp(`raw\\.githubusercontent\\.com/.+/${sha}/assets/file\\.png$`),
+    );
   });
 
   it("ignores a non-SHA cache value", () => {

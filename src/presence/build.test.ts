@@ -290,9 +290,38 @@ describe("other states", () => {
     const s = snapshot({ editor: editor(), cursorAi: { active: true, since: now, confidence: 1 } });
     const activity = build(s, config)!;
     assert.equal(activity.details, "Cursor Agent — working");
-    assert.equal(activity.largeImageText, "heuristic");
+    assert.equal(activity.largeImageText, "Model: Default");
     assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
     assert.equal(activity.smallImageKey, `${ICON}/cursor-ai.png`);
+  });
+
+  it("THE BUG: Agent large-image hover is Model: … only (no hooks / agents)", () => {
+    const s = snapshot({
+      editor: editor(),
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        model: "default",
+        partyCount: 3,
+        operations: [
+          agentOp({ id: "a:1", tool: "Write", category: "write" }),
+          agentOp({ id: "a:2", tool: "Shell", category: "shell" }),
+          agentOp({ id: "a:3", tool: "Read", category: "read" }),
+        ],
+      }),
+    });
+    const activity = build(s, config)!;
+    assert.equal(activity.largeImageText, "Model: Default");
+    assert.ok(!activity.largeImageText?.includes("hooks"));
+    assert.ok(!activity.largeImageText?.toLowerCase().includes("agent"));
+  });
+
+  it("formats Agent model hover like Model: Grok 4.7 High", () => {
+    const s = snapshot({
+      editor: editor(),
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({ model: "grok-4.7-high" }),
+    });
+    assert.equal(build(s, config)!.largeImageText, "Model: Grok 4.7 High");
   });
 
   it("keeps Cursor Agent elapsed timer on Cursor boot under parallel rotation", () => {

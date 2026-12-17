@@ -15,7 +15,7 @@ agent/reports/**
 agent/research_notes/**
 # Cursor Agent hook bridge must ship in the VSIX so the installer can copy it.
 # hooks/cursor-agent/** is packaged; other scripts stay out.
-# Icons are fetched from jsDelivr at runtime, never read from disk.
+# Icons are fetched from GitHub (raw) at runtime, never read from disk.
 assets/**
 scripts/**
 tsconfig.json

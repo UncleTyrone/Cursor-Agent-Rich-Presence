@@ -162,17 +162,30 @@ function claudeHoverText(snapshot: Snapshot, config: Config): string | null {
 }
 
 function agentHoverText(snapshot: Snapshot, config: Config): string | null {
+  if (!config.activity.model) return null;
   const live = snapshot.cursorAgentLive;
   if (!live) {
-    // Heuristic fallback has no sidecar — still mark the source honestly.
-    return snapshot.cursorAi.active && !snapshot.cursorHooksInstalled ? "heuristic" : null;
+    // Heuristic fallback has no sidecar model — still label the hover.
+    return snapshot.cursorAi.active && !snapshot.cursorHooksInstalled
+      ? `Model: ${formatModelLabel(null)}`
+      : null;
   }
-  const parts: string[] = [];
-  if (live.model && config.activity.model) parts.push(live.model);
-  const n = Math.max(live.partyCount, visibleOperations(snapshot, config).length);
-  if (n > 1) parts.push(`${n} agents`);
-  parts.push(live.source === "hooks" ? "hooks" : "heuristic");
-  return parts.join(" — ");
+  // Party size already lives on line 2 — hover is model only (never "hooks").
+  return `Model: ${formatModelLabel(live.model)}`;
+}
+
+/** `default` → `Default`; `grok-4.7-high` → `Grok 4.7 High`. */
+function formatModelLabel(model: string | null | undefined): string {
+  const raw = (model ?? "default").trim() || "default";
+  if (/^default$/i.test(raw)) return "Default";
+  return raw
+    .replace(/[_-]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) =>
+      /^\d/.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(" ");
 }
 
 /**

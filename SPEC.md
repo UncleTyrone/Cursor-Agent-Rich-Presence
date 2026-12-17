@@ -291,14 +291,15 @@ looking finished and looking broken.
 
 Discord's model wants images uploaded to the application (300 max), which forces every user
 with a custom `applicationId` through a manual upload slog. Instead, `large_image` accepts
-a raw `https://` URL that Discord proxies. Ship icons from this repo's `assets/` on jsDelivr.
-At activate the extension resolves `main`'s tip commit and pins the CDN URL to that SHA
-(immutable + cacheable; falls back to `@main` / last cached SHA on lookup failure) — zero
-upload for custom app IDs, and icon updates land without a Discord dashboard round-trip or
-a manual ref bump in the extension. Unknown language ⇒ generic `file` icon, never a broken image.
+a raw `https://` URL that Discord proxies. Ship icons from this repo's `assets/` on
+raw.githubusercontent.com. At activate the extension resolves `main`'s tip commit and pins
+the URL to that SHA (immutable + cacheable; falls back to `main` / last cached SHA on
+lookup failure) — zero upload for custom app IDs, and icon updates land without a Discord
+dashboard round-trip or a manual ref bump in the extension. Unknown language ⇒ generic
+`file` icon, never a broken image.
 
 An `assets.source: "external" | "uploaded"` setting was specified here as an escape hatch
-for networks that cannot reach jsDelivr. It was never built, and nothing has asked for it —
+for networks that cannot reach GitHub. It was never built, and nothing has asked for it —
 recorded as unbuilt rather than left reading like a shipped feature.
 
 The large image is always the Cursor mark. It was the language icon up to 0.1.2, which made

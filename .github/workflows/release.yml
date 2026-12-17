@@ -2,7 +2,7 @@ name: release
 
 # Pushing a v* tag is the whole release. Everything below used to be five
 # commands run by hand, in an order that mattered: the icons resolve from a
-# jsDelivr URL pinned to the tag, so publishing a build whose ASSET_REF points
+# asset URL pinned to the tip SHA, so publishing a build whose ASSET_REF points
 # at the previous release ships a card with no images at all.
 on:
   push:

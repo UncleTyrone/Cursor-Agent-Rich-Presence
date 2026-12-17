@@ -1,10 +1,13 @@
 import * as vscode from "vscode";
 import { Client } from "@xhayper/discord-rpc";
 import type { Activity } from "./presence/build.js";
+import { stripActivityImages } from "./presence/activityImages.js";
 import { coalescePending, RATE_LIMIT_MS } from "./presence/coalesce.js";
 import { log } from "./log.js";
 
 export type ConnectionState = "connecting" | "connected" | "disconnected";
+
+export { stripActivityImages } from "./presence/activityImages.js";
 
 /**
  * Coalesce SET_ACTIVITY. Discord historically ignored updates faster than
@@ -235,12 +238,18 @@ export class DiscordClient implements vscode.Disposable {
         await client.user?.clearActivity();
         log.debug("presence cleared");
       } else {
-        await client.user?.setActivity(activity as never);
-        log.debug(`presence set: ${activity.details ?? ""} / ${activity.state ?? ""}`);
+        await this.setActivityOrFallback(client, activity);
       }
     } catch (error) {
+      // Payload rejection (bad image URL, etc.) must NOT tear down the IPC
+      // socket — the old disconnect-on-reject path wiped the card mid-Write
+      // and left Discord with no presence until reconnect backoff finished.
       this.lastSentHash = undefined;
-      this.handleDrop(error instanceof Error ? error.message : String(error));
+      log.warn(
+        `presence send failed (keeping connection): ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     } finally {
       this.inFlight = false;
       if (
@@ -250,6 +259,32 @@ export class DiscordClient implements vscode.Disposable {
       ) {
         this.ensureFlushScheduled();
       }
+    }
+  }
+
+  /**
+   * Discord sometimes rejects activities whose small/large image URLs fail to
+   * proxy. Retry once without images so the writing/thinking lines still show.
+   */
+  private async setActivityOrFallback(
+    client: Client,
+    activity: Activity,
+  ): Promise<void> {
+    try {
+      await client.user?.setActivity(activity as never);
+      log.debug(`presence set: ${activity.details ?? ""} / ${activity.state ?? ""}`);
+      return;
+    } catch (error) {
+      const stripped = stripActivityImages(activity);
+      if (activityHash(stripped) === activityHash(activity)) throw error;
+      log.warn(
+        `presence set failed (${error instanceof Error ? error.message : String(error)}); retrying without images`,
+      );
+      await client.user?.setActivity(stripped as never);
+      this.lastSentHash = activityHash(stripped);
+      log.debug(
+        `presence set without images: ${stripped.details ?? ""} / ${stripped.state ?? ""}`,
+      );
     }
   }
 

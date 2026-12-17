@@ -172,9 +172,9 @@ export function appAsset(): Asset {
 }
 
 /**
- * The badge says who is driving. Outside an AI session there is nobody to name,
- * so the slot goes back to the language icon rather than repeating the large
- * image's own Cursor mark.
+ * AI-session fallback badge when no language is known (shell-only, thinking,
+ * etc.). When a file language is available, `build` prefers that icon instead
+ * so Read/Write of `.ts` / `.py` / … show the language mark in the corner.
  */
 export function badgeForKind(kind: "claudeCode" | "cursorAi" | "editing" | "idle"): Asset | null {
   switch (kind) {
@@ -186,6 +186,69 @@ export function badgeForKind(kind: "claudeCode" | "cursorAi" | "editing" | "idle
     case "idle":
       return null;
   }
+}
+
+/** Common path extensions → VS Code `languageId` keys used by `ICONS`. */
+const EXT_TO_LANGUAGE: Readonly<Record<string, string>> = {
+  ts: "typescript",
+  tsx: "typescriptreact",
+  mts: "typescript",
+  cts: "typescript",
+  js: "javascript",
+  jsx: "javascriptreact",
+  mjs: "javascript",
+  cjs: "javascript",
+  py: "python",
+  rs: "rust",
+  go: "go",
+  java: "java",
+  kt: "kotlin",
+  kts: "kotlin",
+  swift: "swift",
+  c: "c",
+  h: "c",
+  cpp: "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  hpp: "cpp",
+  cs: "csharp",
+  rb: "ruby",
+  php: "php",
+  html: "html",
+  htm: "html",
+  css: "css",
+  scss: "scss",
+  json: "json",
+  jsonc: "jsonc",
+  yaml: "yaml",
+  yml: "yaml",
+  toml: "toml",
+  md: "markdown",
+  markdown: "markdown",
+  sh: "shellscript",
+  bash: "shellscript",
+  zsh: "shellscript",
+  ps1: "shellscript",
+  sql: "sql",
+  dockerfile: "dockerfile",
+  lua: "lua",
+  dart: "dart",
+  ex: "elixir",
+  exs: "elixir",
+  hs: "haskell",
+  scala: "scala",
+  vue: "vue",
+  svelte: "svelte",
+};
+
+/** Map a file name / path to a `languageId`, or null when unknown. */
+export function languageIdFromFileName(fileName: string | null | undefined): string | null {
+  if (!fileName) return null;
+  const base = fileName.replace(/\\/g, "/").split("/").pop() ?? fileName;
+  if (/^dockerfile$/i.test(base)) return "dockerfile";
+  const dot = base.lastIndexOf(".");
+  if (dot <= 0) return null;
+  return EXT_TO_LANGUAGE[base.slice(dot + 1).toLowerCase()] ?? null;
 }
 
 function isCommitSha(value: string | undefined): value is string {

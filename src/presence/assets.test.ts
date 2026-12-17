@@ -3,6 +3,7 @@ import { afterEach, describe, it } from "node:test";
 import {
   assetForLanguage,
   currentAssetRef,
+  languageIdFromFileName,
   refreshAssetRef,
   resetAssetRefForTests,
   seedAssetRef,
@@ -10,6 +11,17 @@ import {
 
 afterEach(() => {
   resetAssetRefForTests();
+});
+
+describe("languageIdFromFileName", () => {
+  it("maps common extensions including TS/TSX", () => {
+    assert.equal(languageIdFromFileName("a-write.ts"), "typescript");
+    assert.equal(languageIdFromFileName("Foo.tsx"), "typescriptreact");
+    assert.equal(languageIdFromFileName("path/to/app.py"), "python");
+    assert.equal(languageIdFromFileName("styles.CSS"), "css");
+    assert.equal(languageIdFromFileName("Dockerfile"), "dockerfile");
+    assert.equal(languageIdFromFileName("Start-Sleep"), null);
+  });
 });
 
 describe("asset CDN ref", () => {

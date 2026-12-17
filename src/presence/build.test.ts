@@ -41,7 +41,7 @@ describe("claude code payload", () => {
       startTimestamp: base.sessionStartedAt,
       largeImageKey: `${ICON}/cursor.png`,
       largeImageText: "Opus — 15.5K in / 1.2K out — 8% ctx",
-      smallImageKey: `${ICON}/claude.png`,
+      smallImageKey: `${ICON}/typescript.png`,
       smallImageText: "Cursor — build.ts",
     });
   });
@@ -142,9 +142,10 @@ describe("claude code payload", () => {
     assert.equal("startTimestamp" in build(base, off)!, false);
   });
 
-  it("falls back to the badge's own label when no file is open", () => {
+  it("falls back to the language label when Claude has a file target but no editor", () => {
     const s = snapshot({ editor: null, claudeLive: live() });
-    assert.equal(build(s, config)!.smallImageText, "Claude Code");
+    assert.equal(build(s, config)!.smallImageKey, `${ICON}/typescript.png`);
+    assert.equal(build(s, config)!.smallImageText, "TypeScript");
   });
 });
 
@@ -157,7 +158,8 @@ describe("payload under privacy modes", () => {
       privacy: { ...config.privacy, mode: "hideFileNames" },
     })!;
     assert.equal(activity.details, "Claude Code — editing");
-    assert.equal(activity.smallImageText, "Claude Code");
+    // Language badge from the .ts target — name only, no path leak.
+    assert.equal(activity.smallImageText, "TypeScript");
     for (const field of [activity.details, activity.state, activity.smallImageText]) {
       assert.ok(!(field ?? "").includes("client.ts"));
       assert.ok(!(field ?? "").includes("build.ts"));
@@ -292,7 +294,71 @@ describe("other states", () => {
     assert.equal(activity.details, "Cursor Agent — working");
     assert.equal(activity.largeImageText, "Model: Default");
     assert.equal(activity.largeImageKey, `${ICON}/cursor.png`);
-    assert.equal(activity.smallImageKey, `${ICON}/cursor-ai.png`);
+    // Open editor language wins over the AI fallback badge.
+    assert.equal(activity.smallImageKey, `${ICON}/typescript.png`);
+  });
+
+  it("THE BUG: Agent Read/Write of .ts shows TypeScript badge, not cursor-ai", () => {
+    const s = snapshot({
+      editor: editor({ languageId: "markdown", fileName: "README.md" }),
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          agentOp({
+            id: "a:1",
+            tool: "Write",
+            verb: "writing",
+            category: "write",
+            target: "tmp-presence-live/a-write.ts",
+          }),
+        ],
+      }),
+    });
+    assert.equal(build(s, config)!.smallImageKey, `${ICON}/typescript.png`);
+  });
+
+  it("Agent shell-only falls back to cursor-ai badge when no file language", () => {
+    const s = snapshot({
+      editor: editor({ languageId: "plaintext", fileName: "notes" }),
+      cursorHooksInstalled: true,
+      cursorAgentLive: agentLive({
+        operations: [
+          agentOp({
+            id: "a:1",
+            tool: "Shell",
+            verb: "running a command",
+            category: "shell",
+            target: "Start-Sleep -Seconds 5",
+          }),
+        ],
+      }),
+    });
+    assert.equal(build(s, config)!.smallImageKey, `${ICON}/cursor-ai.png`);
+  });
+
+  it("Python / Rust / CSS agent targets pick the matching language badge", () => {
+    for (const [target, icon] of [
+      ["app.py", "python"],
+      ["main.rs", "rust"],
+      ["styles.css", "css"],
+    ] as const) {
+      const s = snapshot({
+        editor: editor({ languageId: "plaintext", fileName: "notes" }),
+        cursorHooksInstalled: true,
+        cursorAgentLive: agentLive({
+          operations: [
+            agentOp({
+              id: `a:${icon}`,
+              tool: "Read",
+              verb: "reading",
+              category: "read",
+              target,
+            }),
+          ],
+        }),
+      });
+      assert.equal(build(s, config)!.smallImageKey, `${ICON}/${icon}.png`, target);
+    }
   });
 
   it("THE BUG: Agent large-image hover is Model: … only (no hooks / agents)", () => {

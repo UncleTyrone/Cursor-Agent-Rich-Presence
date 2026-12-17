@@ -1,6 +1,6 @@
 import type { Config } from "../config.js";
 import type { Snapshot } from "../state.js";
-import { appAsset, assetForLanguage, badgeForKind } from "./assets.js";
+import { appAsset, assetForLanguage, badgeForKind, languageIdFromFileName } from "./assets.js";
 import {
   clampField,
   claudeConcurrentOps,
@@ -9,7 +9,7 @@ import {
   resolveVariables,
   visibleOperations,
 } from "./format.js";
-import { partySize } from "./rotate.js";
+import { focusOperation, partySize } from "./rotate.js";
 import { select } from "./select.js";
 
 export interface Activity {
@@ -52,12 +52,13 @@ export function build(
   // rather than an empty card.
   if (!details && !state) return null;
 
-  const languageId =
-    config.privacy.mode === "minimal" ? null : (snapshot.editor?.languageId ?? null);
+  const languageId = resolveBadgeLanguage(snapshot, config, kind, now);
   const large = appAsset();
-  // No AI running and no language to show means the badge would only repeat the
-  // large image — omit it rather than stack two Cursor marks on one card.
-  const small = badgeForKind(kind) ?? (languageId ? assetForLanguage(languageId) : null);
+  // Language mark wins when known (Agent/Claude Read/Write of .ts etc.). AI
+  // badges are the fallback when there is no file language. No AI and no
+  // language → omit rather than stack two Cursor marks.
+  const small =
+    (languageId ? assetForLanguage(languageId) : null) ?? badgeForKind(kind);
 
   const activity: Mutable<Activity> = { type: 0 };
   if (details) activity.details = details;
@@ -127,6 +128,44 @@ function hasClaudeDetail(snapshot: Snapshot, config: Config): boolean {
     return true;
   }
   return live.tokens !== null && config.claudeCode.showTokens && config.activity.tokens;
+}
+
+/**
+ * Prefer the file the Agent/Claude is touching; else the open editor language.
+ * `minimal` privacy withholds language icons entirely.
+ */
+function resolveBadgeLanguage(
+  snapshot: Snapshot,
+  config: Config,
+  kind: ReturnType<typeof select>,
+  now: number,
+): string | null {
+  if (config.privacy.mode === "minimal") return null;
+
+  if (kind === "cursorAi") {
+    const focused = focusOperation(visibleOperations(snapshot, config), now);
+    const fromOp = languageIdFromFileName(focused?.target ?? null);
+    if (fromOp) return fromOp;
+  } else if (kind === "claudeCode") {
+    const live = snapshot.claudeLive;
+    const focused = focusOperation(
+      claudeConcurrentOps(live).map((op) => ({
+        id: op.sessionId,
+        since: op.since,
+        tool: op.tool,
+        verb: op.verb,
+        target: op.target,
+      })),
+      now,
+    );
+    const rawTarget = focused?.target ?? live?.activity?.target ?? null;
+    const fromOp = languageIdFromFileName(rawTarget);
+    if (fromOp) return fromOp;
+  }
+
+  const fromEditor = snapshot.editor?.languageId ?? null;
+  if (fromEditor && fromEditor !== "plaintext") return fromEditor;
+  return languageIdFromFileName(snapshot.editor?.fileName ?? null);
 }
 
 /**

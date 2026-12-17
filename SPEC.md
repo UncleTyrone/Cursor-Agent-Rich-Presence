@@ -304,12 +304,13 @@ recorded as unbuilt rather than left reading like a shipped feature.
 
 The large image is always the Cursor mark. It was the language icon up to 0.1.2, which made
 the headline picture of the card a 512px "MD" — the card read as a markdown document rather
-than as Cursor. The language icon it displaced takes the badge slot whenever no AI session
-is claiming it, and is dropped entirely when `privacy.mode` is `minimal` rather than
-repeating the large image. The marks themselves are the real brand logos — devicon for
-languages, each vendor's own app icon for Cursor and Claude — on Cursor black, with
-near-black/grey marks remapped to white so they stay readable. Regenerate with
-`scripts/make-assets.py`; do not hand-edit `assets/`.
+than as Cursor. The language icon it displaced takes the badge slot whenever a file
+language is known (including during Agent/Claude Read/Write); AI badges (cursor-ai /
+Claude) are only the fallback when there is no language. Dropped entirely when
+`privacy.mode` is `minimal` rather than repeating the large image. The marks themselves
+are the real brand logos — devicon for languages, each vendor's own app icon for Cursor
+and Claude — on Cursor black, with near-black/grey marks remapped to white so they stay
+readable. Regenerate with `scripts/make-assets.py`; do not hand-edit `assets/`.
 
 ### Privacy
 

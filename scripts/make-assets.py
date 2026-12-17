@@ -226,9 +226,10 @@ def write_cursor_plate(source: Image.Image, *, sparkles: bool, name: str) -> Non
                 fill=(255, 255, 255, 255),
             )
 
-        # Beside the cube's lower-right face (tracks the optical nudge).
-        sparkle(378 * S + int(N * 0.015), 368 * S, 52 * S, 13 * S)
-        sparkle(338 * S + int(N * 0.015), 398 * S, 24 * S, 6 * S)
+        # Lower-right, clear of the cube (tracks the optical nudge).
+        nudge = int(N * 0.015)
+        sparkle(448 * S + nudge, 438 * S, 52 * S, 13 * S)
+        sparkle(405 * S + nudge, 468 * S, 24 * S, 6 * S)
     save(img, name)
 
 

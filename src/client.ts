@@ -278,12 +278,17 @@ export class DiscordClient implements vscode.Disposable {
     if (activityHash(padded) !== activityHash(activity)) attempts.push(padded);
     const safeText: Activity = {
       ...activity,
-      smallImageText: activity.smallImageKey ? "Lang" : activity.smallImageText,
-      largeImageText:
-        activity.largeImageKey &&
-        (!activity.largeImageText || activity.largeImageText.trim().length < 2)
-          ? "Cursor"
-          : activity.largeImageText,
+      ...(activity.smallImageKey
+        ? { smallImageText: "Lang" }
+        : activity.smallImageText != null
+          ? { smallImageText: activity.smallImageText }
+          : {}),
+      ...(activity.largeImageKey &&
+      (!activity.largeImageText || activity.largeImageText.trim().length < 2)
+        ? { largeImageText: "Cursor" }
+        : activity.largeImageText != null
+          ? { largeImageText: activity.largeImageText }
+          : {}),
     };
     if (activityHash(safeText) !== activityHash(attempts[attempts.length - 1]!)) {
       attempts.push(safeText);

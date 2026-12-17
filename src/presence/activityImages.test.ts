@@ -1,15 +1,11 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import type { Activity } from "./build.js";
 import { padShortImageTexts, stripActivityImages } from "./activityImages.js";
 
-const clientSrc = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "..", "client.ts"),
-  "utf8",
-);
+const clientSrc = readFileSync(join(process.cwd(), "src", "client.ts"), "utf8");
 
 describe("stripActivityImages", () => {
   it("THE BUG: keeps writing line when Discord rejects asset URLs", () => {

@@ -581,7 +581,6 @@ describe("mergeLiveSidecars", () => {
     assert.ok(merged);
     assert.equal(merged.conversationId, "shell");
     assert.ok(merged.operations.some((o) => o.tool === "Shell"));
-    assert.equal(merged.conversationId === "new-chat", false);
   });
 
   it("THE BUG: party must not drop co-spawned workers during between-tool sleeps", () => {
@@ -1170,9 +1169,11 @@ describe("mergeLiveSidecars", () => {
       merged.conversationId === "writer" || merged.conversationId === "shell",
       "unrelated newcomer must not become primary over a live legacy peer",
     );
-    assert.ok(merged.partyCount >= 2, "co-spawned party must keep multi-agent count");
+    assert.ok(
+      (merged.partyCount ?? 0) >= 2,
+      "co-spawned party must keep multi-agent count",
+    );
     assert.ok(merged.operations.some((o) => o.tool === "Shell"));
-    assert.equal(merged.conversationId === "new-chat", false);
   });
 
   it("prefers a real-tool family over a fresher Task-placeholder family", () => {

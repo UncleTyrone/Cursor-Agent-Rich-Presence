@@ -36,13 +36,15 @@ describe("applyHookEvent", () => {
       ...base,
       hook_event_name: "beforeShellExecution",
       command: "npm test",
-    }, 1) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    }, 1);
+    assert.ok(state && state !== "delete");
     assert.equal(state.operations[0]?.tool, "Shell");
     state = applyHookEvent(
       state,
       { ...base, hook_event_name: "afterShellExecution", command: "npm test" },
       2,
-    ) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    );
+    assert.ok(state && state !== "delete");
     assert.equal(state.operations[0]?.phase, "thinking");
     assert.equal(state.operations[0]?.tool, null);
   });
@@ -53,12 +55,14 @@ describe("applyHookEvent", () => {
       hook_event_name: "preToolUse",
       tool_name: "Shell",
       tool_input: { command: "npm test" },
-    }, 1) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    }, 1);
+    assert.ok(state && state !== "delete");
     state = applyHookEvent(
       state,
       { ...base, hook_event_name: "postToolUse", tool_name: "Shell" },
       2,
-    ) as NonNullable<ReturnType<typeof applyHookEvent>>;
+    );
+    assert.ok(state && state !== "delete");
     assert.equal(state.operations[0]?.phase, "thinking");
   });
 

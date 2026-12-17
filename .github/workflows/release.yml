@@ -1,9 +1,6 @@
 name: release
 
-# Pushing a v* tag is the whole release. Everything below used to be five
-# commands run by hand, in an order that mattered: the icons resolve from a
-# asset URL pinned to the tip SHA, so publishing a build whose ASSET_REF points
-# at the previous release ships a card with no images at all.
+# Pushing a v* tag is the whole release.
 on:
   push:
     tags: ["v*"]
@@ -28,17 +25,16 @@ jobs:
       - run: npm ci
 
       # Fail before anything is published rather than after. A tag that
-      # disagrees with any of these three is a release that looks fine and
-      # renders broken.
+      # disagrees with package/plugin version is a release that looks fine
+      # and renders broken.
       - name: Versions agree with the tag
         run: |
           tag="${GITHUB_REF_NAME}"
           package="v$(node -p "require('./package.json').version")"
           plugin="v$(node -p "require('./plugins/cursor-ultimate-rich-presence/.claude-plugin/plugin.json').version")"
-          asset=$(node -p "require('fs').readFileSync('src/presence/assets.ts','utf8').match(/ASSET_REF = \"([^\"]+)\"/)[1]")
 
           fail=0
-          for pair in "package.json:$package" "plugin.json:$plugin" "ASSET_REF:$asset"; do
+          for pair in "package.json:$package" "plugin.json:$plugin"; do
             name="${pair%%:*}"
             value="${pair#*:}"
             if [ "$value" != "$tag" ]; then

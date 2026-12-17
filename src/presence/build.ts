@@ -54,10 +54,8 @@ export function build(
 
   const languageId = resolveBadgeLanguage(snapshot, config, kind, now);
   const cursor = appAsset();
-  // Language mark wins when known; AI badge when not. Discord's IPC client has
-  // been accepting external small_image URLs (logs: small=yes) but NOT painting
-  // them — verified empty app art-asset list. Put the distinctive mark on
-  // large_image (external URLs render there) and Cursor on small.
+  // Language mark wins when known; AI badge when not. Keys are Discord portal
+  // Rich Presence Assets (uploaded names like `typescript`, `cursor-ai`).
   const mark =
     (languageId ? assetForLanguage(languageId) : null) ?? badgeForKind(kind);
 
@@ -75,18 +73,17 @@ export function build(
       ? agentHoverText(snapshot, config)
       : null;
 
-  if (mark) {
-    activity.largeImageKey = mark.key;
-    const rawLarge = hover ?? mark.text;
-    activity.largeImageText = clampField(rawLarge) ?? `${rawLarge} `;
-    // Cursor cube in the corner when we have a distinct mark on large.
-    if (mark.key !== cursor.key) {
-      activity.smallImageKey = cursor.key;
-      activity.smallImageText = "Cursor";
-    }
-  } else {
-    activity.largeImageKey = cursor.key;
-    activity.largeImageText = clampField(hover ?? cursor.text) ?? cursor.text;
+  activity.largeImageKey = cursor.key;
+  activity.largeImageText = clampField(hover ?? cursor.text) ?? cursor.text;
+
+  if (mark && mark.key !== cursor.key) {
+    activity.smallImageKey = mark.key;
+    // Prefer editor-file hover for Claude when we have it; else language / AI label.
+    const rawSmall =
+      (kind === "claudeCode" ? badgeHoverText(snapshot, config) : null) ?? mark.text;
+    // Discord rejects image text under 2 chars — pad rather than omit (omit used
+    // to strip the whole badge via SET_ACTIVITY failure + strip-images).
+    activity.smallImageText = clampField(rawSmall) ?? `${rawSmall} `;
   }
 
   const buttons = resolveButtons(snapshot, config);
@@ -184,6 +181,20 @@ function resolveBadgeLanguage(
   const fromEditor = snapshot.editor?.languageId ?? null;
   if (fromEditor && fromEditor !== "plaintext") return fromEditor;
   return languageIdFromFileName(snapshot.editor?.fileName ?? null);
+}
+
+/**
+ * `Cursor - build.ts`: the file the user has open, which Claude lines have
+ * pushed off the card. Agent already shows the tool target on line 1 — use the
+ * language label there (safe for Discord).
+ */
+function badgeHoverText(
+  snapshot: Snapshot,
+  config: Config,
+): string | null {
+  // Respects the same privacy rules as the visible lines, via `{file}`.
+  const file = format("{file}", snapshot, config);
+  return file ? `Cursor - ${file}` : null;
 }
 
 /** `Opus — 15.5K in / 1.2K out — 8% ctx`, or null when there's nothing to say. */

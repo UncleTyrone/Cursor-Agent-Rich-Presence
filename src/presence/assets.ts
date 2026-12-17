@@ -1,30 +1,16 @@
 /**
- * Icon resolution. Discord accepts a raw https URL for `large_image`/`small_image`
- * and proxies it, so nothing is ever uploaded to the application — that is what
- * lets a custom `applicationId` work with zero setup. See SPEC.md §Assets.
- *
- * Icons are served from this fork via jsDelivr (`cdn.jsdelivr.net/gh/...`).
- * Discord's media proxy has been dropping raw.githubusercontent.com small_image
- * URLs (SET_ACTIVITY succeeds with small=yes but the badge never paints). At
- * activate we pin to `main`'s tip SHA; until that resolves we use `main` or the
- * last SHA cached in globalState.
+ * Icon resolution. Keys are Rich Presence Art Assets uploaded on the Discord
+ * Developer Portal for this application (see Assets → Rich Presence Assets).
+ * Discord accepts those names as `large_image` / `small_image` — no CDN, no
+ * GitHub fetch, no commit pinning. See SPEC.md §Assets.
  */
-
-const ASSET_REPO = "UncleTyrone/Cursor-Ultimate-Rich-Presence";
-const ASSET_BRANCH = "main";
-/** Floating branch ref used before / without a resolved commit SHA. */
-const FLOATING_REF = ASSET_BRANCH;
-
-let assetRef: string = FLOATING_REF;
-
-export const ASSET_REF_STATE_KEY = "assets.commitRef";
 
 export interface Asset {
   readonly key: string;
   readonly text: string;
 }
 
-/** languageId → icon basename. Unlisted languages fall back to a generic file. */
+/** languageId → Discord art-asset key. Unlisted languages fall back to `file`. */
 const ICONS: Readonly<Record<string, string>> = {
   typescript: "typescript",
   typescriptreact: "typescript",
@@ -111,73 +97,11 @@ const NAMES: Readonly<Record<string, string>> = {
   jsonc: "JSON with comments",
 };
 
-function assetBase(): string {
-  // jsDelivr gh CDN — Discord's proxy has been failing silent on
-  // raw.githubusercontent.com for small_image while still accepting the payload.
-  return `https://cdn.jsdelivr.net/gh/${ASSET_REPO}@${assetRef}/assets`;
-}
-
-function url(name: string): string {
-  return `${assetBase()}/${name}.png`;
-}
-
-/** Current asset ref (`main` or a 40-char commit SHA). */
-export function currentAssetRef(): string {
-  return assetRef;
-}
-
-/**
- * Seed the CDN ref from a previously cached SHA so the first presence send
- * already uses an immutable URL while a fresh GitHub lookup runs.
- */
-export function seedAssetRef(cached: string | undefined): void {
-  if (cached && isCommitSha(cached)) assetRef = cached;
-}
-
-/**
- * Resolve `main`'s tip commit and pin assets to that SHA.
- * On failure, keeps the seeded/cached SHA or `main`.
- */
-export async function refreshAssetRef(options?: {
-  readonly fetchImpl?: typeof fetch;
-}): Promise<string> {
-  const fetchFn = options?.fetchImpl ?? globalThis.fetch;
-  if (typeof fetchFn !== "function") return assetRef;
-
-  try {
-    const response = await fetchFn(
-      `https://api.github.com/repos/${ASSET_REPO}/git/ref/heads/${ASSET_BRANCH}`,
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          "User-Agent": "Cursor-Ultimate-Rich-Presence",
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-      },
-    );
-    if (!response.ok) return assetRef;
-
-    const body = (await response.json()) as { object?: { sha?: string } };
-    const sha = body.object?.sha;
-    if (!isCommitSha(sha)) return assetRef;
-
-    assetRef = sha;
-    return assetRef;
-  } catch {
-    return assetRef;
-  }
-}
-
-/** Test helper — reset module state between cases. */
-export function resetAssetRefForTests(): void {
-  assetRef = FLOATING_REF;
-}
-
 export function assetForLanguage(languageId: string | null): Asset {
-  if (!languageId) return { key: url("file"), text: "Idle" };
+  if (!languageId) return { key: "file", text: "Idle" };
   const icon = ICONS[languageId] ?? "file";
   const text = discordAssetLabel(NAMES[languageId] ?? capitalise(languageId));
-  return { key: url(icon), text };
+  return { key: icon, text };
 }
 
 /**
@@ -202,7 +126,7 @@ export function discordAssetLabel(label: string): string {
  * displaced moves to the badge slot — see build.ts.
  */
 export function appAsset(): Asset {
-  return { key: url("cursor"), text: "Cursor" };
+  return { key: "cursor", text: "Cursor" };
 }
 
 /**
@@ -213,9 +137,9 @@ export function appAsset(): Asset {
 export function badgeForKind(kind: "claudeCode" | "cursorAi" | "editing" | "idle"): Asset | null {
   switch (kind) {
     case "claudeCode":
-      return { key: url("claude"), text: "Claude Code" };
+      return { key: "claude", text: "Claude Code" };
     case "cursorAi":
-      return { key: url("cursor-ai"), text: "Cursor AI" };
+      return { key: "cursor-ai", text: "Cursor AI" };
     case "editing":
     case "idle":
       return null;
@@ -283,10 +207,6 @@ export function languageIdFromFileName(fileName: string | null | undefined): str
   const dot = base.lastIndexOf(".");
   if (dot <= 0) return null;
   return EXT_TO_LANGUAGE[base.slice(dot + 1).toLowerCase()] ?? null;
-}
-
-function isCommitSha(value: string | undefined): value is string {
-  return typeof value === "string" && /^[0-9a-f]{40}$/i.test(value);
 }
 
 function capitalise(value: string): string {

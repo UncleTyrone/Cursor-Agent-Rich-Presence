@@ -289,28 +289,19 @@ looking finished and looking broken.
 
 ### Assets
 
-Discord's model wants images uploaded to the application (300 max), which forces every user
-with a custom `applicationId` through a manual upload slog. Instead, `large_image` accepts
-a raw `https://` URL that Discord proxies. Ship icons from this repo's `assets/` on
-raw.githubusercontent.com. At activate the extension resolves `main`'s tip commit and pins
-the URL to that SHA (immutable + cacheable; falls back to `main` / last cached SHA on
-lookup failure) — zero upload for custom app IDs, and icon updates land without a Discord
-dashboard round-trip or a manual ref bump in the extension. Unknown language ⇒ generic
-`file` icon, never a broken image.
-
-An `assets.source: "external" | "uploaded"` setting was specified here as an escape hatch
-for networks that cannot reach GitHub. It was never built, and nothing has asked for it —
-recorded as unbuilt rather than left reading like a shipped feature.
+Icons are Discord Rich Presence Art Assets uploaded on the application
+(`Assets → Rich Presence Assets`). `large_image` / `small_image` use those portal keys
+(`cursor`, `typescript`, `cursor-ai`, …) — not CDN URLs, not GitHub fetches, not commit
+pinning. Custom `applicationId` overrides need the same keys uploaded on that app, or
+images will not render. Unknown language ⇒ generic `file` key.
 
 The large image is always the Cursor mark. It was the language icon up to 0.1.2, which made
 the headline picture of the card a 512px "MD" — the card read as a markdown document rather
 than as Cursor. The language icon it displaced takes the badge slot whenever a file
 language is known (including during Agent/Claude Read/Write); AI badges (cursor-ai /
 Claude) are only the fallback when there is no language. Dropped entirely when
-`privacy.mode` is `minimal` rather than repeating the large image. The marks themselves
-are the real brand logos — devicon for languages, each vendor's own app icon for Cursor
-and Claude — on Cursor black, with near-black/grey marks remapped to white so they stay
-readable. Regenerate with `scripts/make-assets.py`; do not hand-edit `assets/`.
+`privacy.mode` is `minimal` rather than repeating the large image. Source PNGs live in
+`assets/` for regenerating portal uploads (`scripts/make-assets.py`); do not hand-edit.
 
 ### Privacy
 
@@ -373,7 +364,7 @@ Cursor.
 | Cursor AI heuristic too noisy | headline feature feels broken | conservative 0.7 threshold, on/off setting, honest README; degrades to `editing` |
 | Cursor's API baseline predates 1.93 terminal events | Claude Code detection dead | feature-detect at activation; name-polling fallback; **verify against the target Cursor build before M3** |
 | `@xhayper/discord-rpc` unmaintained | can't connect | wrapped behind one interface; ~150 LOC to inline |
-| Discord changes the 15s limit or external-asset proxying | stale presence / broken icons | interval is one constant; `assets.source` escape hatch |
+| Discord changes the 15s limit or art-asset keys | stale presence / broken icons | interval is one constant; re-upload portal assets |
 | Cursor uses OpenVSX, not the VS Code marketplace | undistributable | publish to both; `.vsix` install documented as the floor |
 
 **Assumptions made on your behalf** (say the word and I'll flip either):
@@ -385,10 +376,6 @@ Cursor.
    fix vscord's "Playing Code" needs in order to reach anyone. `applicationId` stays as an
    optional override for users who want their own app; blank means the bundled default.
    The ID lives in `src/constants.ts` as `DEFAULT_APPLICATION_ID`.
-
-**Open:** whether `assets.source` should default to `external` (no upload, but Discord
-proxies a third-party URL) or `uploaded` (self-contained, manual). Leaning `external`;
-low-stakes and reversible.
 
 ---
 

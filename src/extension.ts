@@ -3,11 +3,6 @@ import { type Config, onConfigChange, readConfig } from "./config.js";
 import { DiscordClient, type ConnectionState } from "./client.js";
 import { Leadership } from "./leader.js";
 import { initLog, log } from "./log.js";
-import {
-  ASSET_REF_STATE_KEY,
-  refreshAssetRef,
-  seedAssetRef,
-} from "./presence/assets.js";
 import { build } from "./presence/build.js";
 import { ClaudeSessionProvider } from "./providers/claudeSession.js";
 import { CursorAgentSessionProvider } from "./providers/cursorAgentSession.js";
@@ -120,20 +115,6 @@ class Runtime implements vscode.Disposable {
 
     this.applyEnablement();
     this.renderStatusBar(this.client.connectionState);
-    this.resolveAssetCdn();
-  }
-
-  /** Pin icon URLs to main's tip commit; republish once the SHA is known. */
-  private resolveAssetCdn(): void {
-    const cached = this.context.globalState.get<string>(ASSET_REF_STATE_KEY);
-    seedAssetRef(cached);
-    void refreshAssetRef().then((ref) => {
-      if (ref !== cached && /^[0-9a-f]{40}$/i.test(ref)) {
-        void this.context.globalState.update(ASSET_REF_STATE_KEY, ref);
-      }
-      log.info(`asset CDN pinned to ${ref}`);
-      if (!this.disposed) this.publish();
-    });
   }
 
   private reconfigure(config: Config): void {
